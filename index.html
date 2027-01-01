@@ -880,7 +880,7 @@
           personLoans: state.personLoans || [],
           notifications: (state.notifications || []).slice(-60),
           messages: (state.messages || []).slice(-120),
-          whatsappNumber: state.whatsappNumber || '5517991852406',
+          whatsappNumber: state.whatsappNumber || '',
           lastSeenByRole: state.lastSeenByRole || {}
         },
         updated_at: new Date().toISOString()
@@ -1832,7 +1832,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
             <div class="mb-4 border-b border-slate-100 pb-4">
               <h2 class="text-sm font-extrabold text-slate-900">WhatsApp para Dúvidas / Erros</h2>
               <div class="mt-2 flex gap-2">
-                <input id="wa-phone-input" type="tel" value="${state.whatsappNumber || '5517991852406'}" placeholder="5517991852406" class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500" />
+                <input id="wa-phone-input" type="tel" value="${state.whatsappNumber || ''}" placeholder="Ex: 5511999999999 (DDI + DDD + número)" class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500" />
                 <button type="button" onclick="state.whatsappNumber = document.getElementById('wa-phone-input').value.trim(); saveState(); saveSharedState(); showToast('✓ WhatsApp salvo');" class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700">Salvar</button>
               </div>
             </div>
@@ -2246,9 +2246,13 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       pushNotification(kind === 'erro' ? '⚠️ Relato de erro' : '❓ Dúvida sobre conta', `${sender}: ${msgText}`, kind, notifTarget);
       await saveSharedState(true);
       updateBadges();
-      const phone = String(state.whatsappNumber || '5517991852406').replace(/\D/g, '');
+      const phone = String(state.whatsappNumber || '').replace(/\D/g, '');
       const waText = encodeURIComponent(`Olá! ${sender} marcou *${labelTipo}* na conta:\n• Descrição: ${it.desc}\n• Categoria: ${it.banco || 'Outros'}\n• Valor: ${brl(it.valor)}\n• Vencimento: ${it.data || 'N/A'}`);
-      window.open(`https://wa.me/${phone}?text=${waText}`, '_blank', 'noopener');
+      if (phone) {
+        window.open(`https://wa.me/${phone}?text=${waText}`, '_blank', 'noopener');
+      } else {
+        showToast('✓ Enviado no chat interno (WhatsApp não configurado)');
+      }
     }
 
     function checkDueAndLateNotifications() {
