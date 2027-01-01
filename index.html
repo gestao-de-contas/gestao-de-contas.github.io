@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v5.4</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v5.5</p>
     </div>
   </div>
 
@@ -729,7 +729,7 @@
       }
     }
 
-    const APP_VERSION = 'v5.4';
+    const APP_VERSION = 'v5.5';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -1066,8 +1066,7 @@
           if (dbPersons.length || !(state.personItems || []).length) state.personItems = dbPersons;
         } else {
           const pid = currentProfile.role;
-          const dbMine = rows.filter((r) => r.personId === pid);
-          if (dbMine.length || !(state.personItems || []).length) state.personItems = dbMine;
+          state.personItems = rows.filter((r) => r.personId === pid);
         }
         saveState();
         setSyncStatus('Sincronizado em tempo real');
@@ -1083,7 +1082,7 @@
       const wsId = currentProfile?.workspace_id || currentProfile?.id;
       if (!wsId) return;
       realtimeChannel = sb.channel(`tx-live-${wsId}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `workspace_id=eq.${wsId}` }, () => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
           if (!isRemoteSyncing) syncFromSupabase();
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'app_shared_state', filter: `workspace_id=eq.${wsId}` }, () => {
@@ -1152,18 +1151,39 @@
       if (!isAdmin()) return;
       const list = scope === 'mes' ? state.mesItems : state.personItems;
       const item = list.find((x) => String(x.id) === String(id));
-      if (item && isUuid(item.id)) {
-        const { error } = await sb.from('transactions').delete().eq('id', item.id);
+      if (!item) return;
+
+      const pInfo = parseParcela(item.parcela);
+      const isParcela = pInfo && pInfo.tot > 1;
+      let toDelete = [item];
+
+      if (isParcela) {
+        const delAll = confirm(`Esta conta é parcelada (${item.parcela}).\n\nClique em OK para apagar TODAS as parcelas desta conta (${item.desc}).\nClique em Cancelar para apagar apenas esta parcela.`);
+        if (delAll) {
+          const targetKey = inferSeriesKey(item);
+          toDelete = list.filter((x) => {
+            if ((x.personId || 'mes') !== (item.personId || 'mes')) return false;
+            return (item.seriesId && x.seriesId && x.seriesId === item.seriesId) || inferSeriesKey(x) === targetKey;
+          });
+        }
+      } else {
+        if (!confirm(`Apagar "${item.desc}" (${brl(item.valor)})?`)) return;
+      }
+
+      const idsToDel = new Set(toDelete.map((x) => String(x.id)));
+      const uuidsToDel = toDelete.filter((x) => isUuid(x.id)).map((x) => x.id);
+      if (uuidsToDel.length) {
+        const { error } = await sb.from('transactions').delete().in('id', uuidsToDel);
         if (error) {
           showToast('Erro ao excluir: ' + error.message);
           return;
         }
       }
-      if (scope === 'mes') state.mesItems = state.mesItems.filter((x) => String(x.id) !== String(id));
-      else state.personItems = state.personItems.filter((x) => String(x.id) !== String(id));
+      if (scope === 'mes') state.mesItems = state.mesItems.filter((x) => !idsToDel.has(String(x.id)));
+      else state.personItems = state.personItems.filter((x) => !idsToDel.has(String(x.id)));
       saveState();
       render();
-      showToast('Item excluído');
+      showToast(toDelete.length > 1 ? `✓ ${toDelete.length} parcelas excluídas` : 'Item excluído');
     }
 
     function exportBackupJson() {
@@ -3072,14 +3092,66 @@
         const it = list.find((x) => String(x.id) === String(id));
         if (!it) return;
         const snap = { ...it };
-        Object.assign(it, { mes: mesNum, label: monthYearLabel(mesNum), tipo, banco, data, desc, parcela, valor, status, obs });
+        const pNew = parseParcela(parcela);
+        const seriesId = it.seriesId || 's-' + Date.now();
+        Object.assign(it, { seriesId, mes: mesNum, label: monthYearLabel(mesNum), tipo, banco, data, desc, parcela, valor, status, obs });
         toSave.push(it);
         if (applyForward) {
-          const pNew = parseParcela(parcela);
-          for (const fut of getMatchingForwardItems(list, snap)) {
-            const off = Number(fut.mes) - mesNum;
-            Object.assign(fut, { banco, data, desc, valor, obs, parcela: pNew ? `${pNew.cur + off}/${pNew.tot}` : fut.parcela });
-            toSave.push(fut);
+          const futures = getMatchingForwardItems(list, snap).sort((a, b) => Number(a.mes) - Number(b.mes));
+          if (pNew && pNew.tot >= pNew.cur) {
+            const desiredFutureCount = pNew.tot - pNew.cur;
+            const keepFutures = futures.slice(0, desiredFutureCount);
+            const removeFutures = futures.slice(desiredFutureCount);
+
+            // Atualiza as parcelas futuras que permanecem
+            for (let i = 0; i < keepFutures.length; i++) {
+              const fut = keepFutures[i];
+              const k = i + 1;
+              Object.assign(fut, {
+                seriesId,
+                mes: mesNum + k,
+                label: monthYearLabel(mesNum + k),
+                banco, data, desc, valor, obs,
+                parcela: `${pNew.cur + k}/${pNew.tot}`
+              });
+              toSave.push(fut);
+            }
+
+            // Cria novas parcelas futuras se aumentou o total
+            for (let i = keepFutures.length; i < desiredFutureCount; i++) {
+              const k = i + 1;
+              const fm = mesNum + k;
+              const newItem = {
+                id: `${isMes ? 'm' : 'p'}-${Date.now()}-${k}`,
+                seriesId,
+                personId: pid,
+                mes: fm,
+                label: monthYearLabel(fm),
+                tipo, banco, data, desc,
+                parcela: `${pNew.cur + k}/${pNew.tot}`,
+                valor,
+                status: 'pendente',
+                obs
+              };
+              list.push(newItem);
+              toSave.push(newItem);
+            }
+
+            // Apaga parcelas futuras excedentes se diminuiu o total
+            if (removeFutures.length) {
+              const remUuids = removeFutures.filter((x) => isUuid(x.id)).map((x) => x.id);
+              const remIds = new Set(removeFutures.map((x) => String(x.id)));
+              if (remUuids.length) {
+                await sb.from('transactions').delete().in('id', remUuids);
+              }
+              if (isMes) state.mesItems = state.mesItems.filter((x) => !remIds.has(String(x.id)));
+              else state.personItems = state.personItems.filter((x) => !remIds.has(String(x.id)));
+            }
+          } else {
+            for (const fut of futures) {
+              Object.assign(fut, { seriesId, banco, data, desc, valor, obs });
+              toSave.push(fut);
+            }
           }
         }
       } else {
