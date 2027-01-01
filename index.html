@@ -723,6 +723,7 @@
         activePersonId: 'milena',
         personMonth: 0,
         whatsappNumber: '5517991852406',
+        lastSeenByRole: {},
         notifications: [],
         messages: [],
         categories: [...DEFAULT_CATEGORIES],
@@ -778,6 +779,9 @@
         if (Array.isArray(shared.notifications)) state.notifications = shared.notifications;
         if (Array.isArray(shared.messages)) state.messages = shared.messages;
         if (shared.whatsappNumber) state.whatsappNumber = shared.whatsappNumber;
+        if (shared.lastSeenByRole && typeof shared.lastSeenByRole === 'object') {
+          state.lastSeenByRole = { ...(state.lastSeenByRole || {}), ...shared.lastSeenByRole };
+        }
         saveState();
       } finally {
         isLoadingSharedState = false;
@@ -794,7 +798,8 @@
           personLoans: state.personLoans || [],
           notifications: (state.notifications || []).slice(-60),
           messages: (state.messages || []).slice(-120),
-          whatsappNumber: state.whatsappNumber || '5517991852406'
+          whatsappNumber: state.whatsappNumber || '5517991852406',
+          lastSeenByRole: state.lastSeenByRole || {}
         },
         updated_at: new Date().toISOString()
       };
@@ -1862,9 +1867,13 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const myRole = String(currentProfile?.role || '').toLowerCase();
       if (!myRole) return 0;
       const myName = String(currentProfile?.nome || '').trim().toLowerCase();
-      return (state.messages || []).filter((m) => {
+      // Para usuários comuns, conta APENAS as mensagens visíveis da própria conversa (thread == myRole)
+      // Para admin, conta as mensagens visíveis de todas as conversas das pessoas
+      const pool = isAdmin()
+        ? (state.messages || []).filter((m) => !(Array.isArray(m?.deletedBy) && m.deletedBy.map((r) => String(r).toLowerCase()).includes(myRole)))
+        : getMyVisibleMessages();
+      return pool.filter((m) => {
         if (!m || (!m.text && !m.attachment)) return false;
-        if (Array.isArray(m.deletedBy) && m.deletedBy.map((r) => String(r).toLowerCase()).includes(myRole)) return false;
         const sRole = String(m.senderRole || '').toLowerCase();
         const sName = String(m.sender || '').trim().toLowerCase();
         const isFromMe = (sRole && sRole === myRole) || (myName && sName === myName) || sName === myRole;
@@ -2538,16 +2547,32 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         ? [adminMember, ...(state.people || []).map((p) => ({ id: p.id, name: p.name }))].filter((m, idx, arr) => arr.findIndex((x) => x.id === m.id) === idx)
         : [adminMember];
 
+      const formatLastSeen = (iso) => {
+        if (!iso) return 'sem registro';
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return 'sem registro';
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yyyy = d.getFullYear();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const min = String(d.getMinutes()).padStart(2, '0');
+        return `${dd}/${mm}/${yyyy} às ${hh}:${min}`;
+      };
+
       if (pills) {
         pills.innerHTML = visibleMembers.map((m) => {
           const isOn = onlineRoles.has(m.id) || m.id === role;
-          return `<span class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${isOn ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40' : 'bg-white/10 text-indigo-200/70'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-400' : 'bg-slate-400'}"></span>${m.name}</span>`;
+          const seen = state.lastSeenByRole?.[m.id];
+          const label = isOn ? `${m.name} · online` : `${m.name} · visto ${formatLastSeen(seen)}`;
+          return `<span class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${isOn ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40' : 'bg-white/10 text-indigo-200/80'}" title="${label}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-400' : 'bg-slate-400'}"></span>${m.name}${isOn ? '' : (seen ? ' · ' + formatLastSeen(seen).slice(0, 5) + ' ' + formatLastSeen(seen).slice(-5) : '')}</span>`;
         }).join('');
       }
       if (chatBar) {
         chatBar.innerHTML = visibleMembers.map((m) => {
           const isOn = onlineRoles.has(m.id) || m.id === role;
-          return `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOn ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-400'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-500' : 'bg-slate-300'}"></span>${m.name} ${isOn ? 'online' : 'offline'}</span>`;
+          const seen = state.lastSeenByRole?.[m.id];
+          const statusTxt = isOn ? 'online' : `visto por último em ${formatLastSeen(seen)}`;
+          return `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOn ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-500' : 'bg-slate-400'}"></span>${m.name} · ${statusTxt}</span>`;
         }).join('');
       }
     }
@@ -2566,10 +2591,14 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         })
         .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') {
+            const nowIso = new Date().toISOString();
+            state.lastSeenByRole = { ...(state.lastSeenByRole || {}), [currentProfile.role]: nowIso };
+            saveState();
+            saveSharedState(true);
             await presenceChannel.track({
               role: currentProfile.role,
               nome: currentProfile.nome || currentProfile.role,
-              online_at: new Date().toISOString()
+              online_at: nowIso
             });
           }
         });
@@ -2769,9 +2798,19 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       }, msUntilMidnight);
     }
 
+    function recordMyLastSeen() {
+      if (!currentProfile?.role) return;
+      state.lastSeenByRole = { ...(state.lastSeenByRole || {}), [currentProfile.role]: new Date().toISOString() };
+      saveState();
+      saveSharedState(true);
+    }
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) updateLiveDateHeader();
+      if (!document.hidden) {
+        updateLiveDateHeader();
+      }
+      recordMyLastSeen();
     });
+    window.addEventListener('beforeunload', recordMyLastSeen);
 
     function initDraggableBell() {
       const bell = document.getElementById('fab-bell');
