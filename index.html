@@ -519,9 +519,25 @@
           <span>📷 Escolher foto de perfil</span>
           <input id="profile-avatar-input" type="file" accept="image/*" class="hidden" />
         </label>
-        <div class="w-full">
-          <label class="mb-1 block text-xs font-semibold text-slate-600">Nome de exibição</label>
-          <input id="profile-name-input" type="text" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+        <div class="w-full space-y-2.5">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-600">Nome de exibição</label>
+            <input id="profile-name-input" type="text" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-600">Usuário</label>
+              <input id="profile-username-input" type="text" placeholder="ex: joao" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-600">Celular</label>
+              <input id="profile-phone-input" type="tel" placeholder="(17) 99999-9999" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+            </div>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-600">E-mail</label>
+            <input id="profile-email-input" type="email" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+          </div>
         </div>
         <button type="button" onclick="saveProfileSettings()" class="w-full rounded-xl bg-violet-600 py-3 text-sm font-bold text-white shadow-md hover:bg-violet-700">
           Salvar perfil
@@ -2471,6 +2487,8 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         return;
       }
       if (data?.user) {
+        const safeSlug = (username || nome || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
+        const autoRole = safeSlug + '_' + String(data.user.id).slice(0, 4);
         try {
           await sb.from('profiles').upsert({
             id: data.user.id,
@@ -2478,7 +2496,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
             username,
             phone,
             email,
-            role: 'user'
+            role: autoRole
           }, { onConflict: 'id' });
         } catch {}
       }
@@ -2518,17 +2536,47 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         document.getElementById('auth-screen').classList.remove('hidden');
         return;
       }
-      const { data: profile, error } = await sb.from('profiles').select('*').eq('id', user.id).single();
-      if (error || !profile || !['admin', 'milena', 'gabi'].includes(profile.role)) {
-        await sb.auth.signOut();
-        document.getElementById('login-error').textContent = 'Perfil sem permissão.';
-        return;
+      let { data: profile, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      // Se o usuário acabou de criar conta e ainda não tem linha em profiles, cria automaticamente
+      if (!profile) {
+        const meta = user.user_metadata || {};
+        const fallbackName = meta.nome || user.email?.split('@')[0] || 'Novo Usuário';
+        const slugBase = String(meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
+        const newRole = slugBase + '_' + String(user.id).slice(0, 4);
+        const newProfile = {
+          id: user.id,
+          nome: fallbackName,
+          username: meta.username || slugBase,
+          phone: meta.phone || '',
+          email: user.email || '',
+          role: newRole
+        };
+        const { data: inserted } = await sb.from('profiles').upsert(newProfile, { onConflict: 'id' }).select().maybeSingle();
+        profile = inserted || newProfile;
+      }
+      if (!profile.role || profile.role === 'user') {
+        const slugBase = String(profile.username || profile.nome || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
+        profile.role = slugBase + '_' + String(user.id).slice(0, 4);
+        try { await sb.from('profiles').update({ role: profile.role }).eq('id', user.id); } catch {}
       }
       currentProfile = profile;
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
       applyRoleUI();
       await loadSharedState();
+      // Garante que o novo usuário apareça na lista de pessoas do sistema (para o admin e para o chat)
+      if (profile.role !== 'admin' && !state.people.some((p) => p.id === profile.role)) {
+        const colors = ['violet', 'amber', 'indigo', 'emerald'];
+        state.people.push({
+          id: profile.role,
+          name: profile.nome || profile.username || profile.role,
+          color: colors[state.people.length % colors.length],
+          note: 'Contas · 2027+',
+          locked: false
+        });
+        saveState();
+        await saveSharedState(true);
+      }
       render();
       startPresenceChannel();
       await syncFromSupabase();
@@ -2650,6 +2698,12 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         fb.classList.remove('hidden');
       }
       document.getElementById('profile-name-input').value = nome;
+      const uEl = document.getElementById('profile-username-input');
+      const pEl = document.getElementById('profile-phone-input');
+      const eEl = document.getElementById('profile-email-input');
+      if (uEl) uEl.value = currentProfile?.username || '';
+      if (pEl) pEl.value = currentProfile?.phone || '';
+      if (eEl) eEl.value = currentProfile?.email || '';
       const m = document.getElementById('modal-profile');
       m.classList.remove('hidden');
       m.classList.add('flex');
@@ -2675,12 +2729,26 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     async function saveProfileSettings() {
       if (!currentProfile) return;
       const newName = (document.getElementById('profile-name-input').value || '').trim() || currentProfile.nome;
+      const newUsername = (document.getElementById('profile-username-input')?.value || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+      const newPhone = (document.getElementById('profile-phone-input')?.value || '').replace(/\D/g, '');
+      const newEmail = (document.getElementById('profile-email-input')?.value || '').trim();
       currentProfile.nome = newName;
+      if (newUsername) currentProfile.username = newUsername;
+      currentProfile.phone = newPhone;
+      if (newEmail) currentProfile.email = newEmail;
       localStorage.setItem('avatar_2027_' + currentProfile.role, pendingProfileAvatar || '');
       const p = (state.people || []).find((x) => x.id === currentProfile.role);
-      if (p) p.avatar = pendingProfileAvatar || '';
+      if (p) {
+        p.name = newName;
+        p.avatar = pendingProfileAvatar || '';
+      }
       try {
-        await sb.from('profiles').update({ nome: newName }).eq('id', currentProfile.id);
+        await sb.from('profiles').update({
+          nome: newName,
+          username: currentProfile.username || null,
+          phone: newPhone || null,
+          email: newEmail || null
+        }).eq('id', currentProfile.id);
       } catch {}
       saveState();
       await saveSharedState(true);
