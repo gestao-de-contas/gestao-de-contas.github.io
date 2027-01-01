@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.5</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.6</p>
     </div>
   </div>
 
@@ -721,7 +721,7 @@
       }
     }
 
-    const APP_VERSION = 'v4.5';
+    const APP_VERSION = 'v4.6';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -844,6 +844,9 @@
 
     let state = loadState();
     let activeChatPeer = '';
+    const SUPPORT_PEER_ID = '__support__';
+    let supportMessages = [];
+    let supportChannel = null;
     let currentEmpImage = '';
     let activeLoanPersonId = '';
     const expandedBankGroups = new Set();
@@ -1054,6 +1057,7 @@
 
     function subscribeRealtime() {
       if (realtimeChannel) sb.removeChannel(realtimeChannel);
+      if (supportChannel) sb.removeChannel(supportChannel);
       const wsId = currentProfile?.workspace_id || currentProfile?.id;
       if (!wsId) return;
       realtimeChannel = sb.channel(`tx-live-${wsId}`)
@@ -2106,8 +2110,66 @@
       activeChatPeer = peerId;
       renderChatContacts();
       renderHeaderAvatarAndOnline();
-      markVisibleMessagesAsRead(true);
+      if (peerId === SUPPORT_PEER_ID) {
+        markSupportRead();
+      } else {
+        markVisibleMessagesAsRead(true);
+      }
       renderChatMessages();
+    }
+
+    async function loadSupportMessages() {
+      if (!isAdmin() || !currentProfile) return;
+      const wsId = currentProfile.workspace_id || currentProfile.id;
+      const { data, error } = await sb
+        .from('support_messages')
+        .select('*')
+        .eq('workspace_id', wsId)
+        .order('created_at', { ascending: true });
+      if (error) {
+        console.error('Erro ao carregar suporte:', error);
+        return;
+      }
+      supportMessages = Array.isArray(data) ? data : [];
+      updateBadges();
+      const chatModal = document.getElementById('modal-chat');
+      if (chatModal && !chatModal.classList.contains('hidden')) {
+        renderChatContacts();
+        if (activeChatPeer === SUPPORT_PEER_ID) renderChatMessages();
+      }
+    }
+
+    async function markSupportRead() {
+      if (!isAdmin() || !currentProfile) return;
+      const unreadIds = supportMessages
+        .filter((m) => m.sender_role === 'support' && !m.read_by_admin)
+        .map((m) => m.id);
+      if (!unreadIds.length) return;
+      await sb.from('support_messages').update({ read_by_admin: true }).in('id', unreadIds);
+      for (const m of supportMessages) {
+        if (unreadIds.includes(m.id)) m.read_by_admin = true;
+      }
+      updateBadges();
+      renderChatContacts();
+    }
+
+    function subscribeSupportRealtime() {
+      if (!isAdmin() || !currentProfile) return;
+      if (supportChannel) sb.removeChannel(supportChannel);
+      const wsId = currentProfile.workspace_id || currentProfile.id;
+      if (!wsId) return;
+      supportChannel = sb.channel(`support-admin-${wsId}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'support_messages', filter: `workspace_id=eq.${wsId}` }, (payload) => {
+          const prevUnread = supportMessages.filter((m) => m.sender_role === 'support' && !m.read_by_admin).length;
+          loadSupportMessages().then(() => {
+            const newUnread = supportMessages.filter((m) => m.sender_role === 'support' && !m.read_by_admin).length;
+            if (payload?.eventType === 'INSERT' && payload?.new?.sender_role === 'support' && newUnread >= prevUnread) {
+              triggerBrowserNotification('🛠️ Resposta do Suporte', payload.new.text || 'Nova mensagem do suporte');
+              showToast('🛠️ Nova mensagem do Suporte');
+            }
+          });
+        })
+        .subscribe();
     }
 
     function renderChatContacts() {
@@ -2125,16 +2187,22 @@
       bar.classList.remove('hidden');
       bar.classList.add('flex');
       const peers = state.people || [];
-      if (!peers.some((p) => p.id === activeChatPeer) && peers[0]) activeChatPeer = peers[0].id;
+      if (activeChatPeer !== SUPPORT_PEER_ID && !peers.some((p) => p.id === activeChatPeer)) {
+        activeChatPeer = peers[0]?.id || SUPPORT_PEER_ID;
+      }
+      const isSupActive = activeChatPeer === SUPPORT_PEER_ID;
       const activeObj = peers.find((p) => p.id === activeChatPeer);
-      if (title) title.textContent = `💬 Chat · ${activeObj ? activeObj.name : activeChatPeer}`;
-      if (sub) sub.textContent = 'Conversa privada — os outros usuários não veem';
-      bar.innerHTML = peers.map((p) => {
+      if (title) title.textContent = isSupActive ? '🛠️ Suporte' : `💬 Chat · ${activeObj ? activeObj.name : activeChatPeer}`;
+      if (sub) sub.textContent = isSupActive ? 'Canal direto com o suporte — sem acesso às suas contas' : 'Conversa privada — os outros usuários não veem';
+      const supUnread = supportMessages.filter((m) => m.sender_role === 'support' && !m.read_by_admin).length;
+      const supBtn = `<button type="button" onclick="selectChatPeer('${SUPPORT_PEER_ID}')" class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${isSupActive ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25' : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'}"><span>🛠️ Suporte</span>${supUnread > 0 ? `<span class="ml-0.5 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-extrabold text-white">${supUnread}</span>` : ''}</button>`;
+      const peerBtns = peers.map((p) => {
         const count = getMyVisibleMessages(p.id).length;
         const active = p.id === activeChatPeer;
         const isOn = onlineRoles.has(p.id);
         return `<button type="button" onclick="selectChatPeer('${p.id}')" class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${active ? 'bg-violet-600 text-white shadow-md shadow-violet-600/25' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"><span class="h-2.5 w-2.5 rounded-full ${isOn ? 'bg-emerald-400 ring-2 ring-emerald-200/70' : 'bg-slate-400'}" title="${isOn ? 'Online' : 'Offline'}"></span><span>${p.name}</span><span class="ml-0.5 rounded-full ${active ? 'bg-white/25 text-white' : 'bg-white text-slate-600'} px-2 py-0.5 text-[11px]">${count}</span></button>`;
       }).join('');
+      bar.innerHTML = supBtn + peerBtns;
     }
 
     let chatPollTimer = null;
@@ -2165,6 +2233,7 @@
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       await loadSharedState();
+      if (isAdmin()) await loadSupportMessages();
       if (isAdmin() && prefillItem && prefillItem.personId && prefillItem.personId !== 'admin') {
         activeChatPeer = prefillItem.personId;
       }
@@ -2225,6 +2294,25 @@
     function renderChatMessages() {
       const box = document.getElementById('chat-messages');
       if (!box) return;
+      if (isAdmin() && activeChatPeer === SUPPORT_PEER_ID) {
+        box.innerHTML = supportMessages.length ? supportMessages.map((m) => {
+          const isMine = m.sender_role === 'admin';
+          const dt = m.created_at ? new Date(m.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+          return `
+            <div class="flex ${isMine ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[85%] rounded-2xl border p-3.5 shadow-sm ${isMine ? 'border-indigo-200 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-900'}">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="text-xs font-extrabold ${isMine ? 'text-indigo-100' : 'text-indigo-700'}">${isMine ? (m.sender_name || 'Você') : '🛠️ Suporte'}</span>
+                  <span class="text-[10px] font-medium ${isMine ? 'text-indigo-200' : 'text-slate-400'}">${dt}</span>
+                </div>
+                <p class="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed">${m.text || ''}</p>
+              </div>
+            </div>
+          `;
+        }).join('') : '<p class="py-10 text-center text-sm font-medium text-slate-400">Nenhuma mensagem com o suporte ainda. Descreva seu problema abaixo.</p>';
+        box.scrollTop = box.scrollHeight;
+        return;
+      }
       const msgs = getMyVisibleMessages();
       const myName = currentProfile?.nome || currentProfile?.role || '';
       box.innerHTML = msgs.length ? msgs.map((m) => {
@@ -2313,7 +2401,8 @@
         bellBadge.textContent = unreadNotif > 99 ? '99+' : String(unreadNotif);
         bellBadge.classList.toggle('hidden', unreadNotif === 0);
       }
-      const unreadMsg = getUnreadMessagesCount();
+      const supUnread = isAdmin() ? supportMessages.filter((m) => m.sender_role === 'support' && !m.read_by_admin).length : 0;
+      const unreadMsg = getUnreadMessagesCount() + supUnread;
       const chatBadge = document.getElementById('chat-badge');
       if (chatBadge) {
         chatBadge.textContent = unreadMsg > 99 ? '99+' : String(unreadMsg);
@@ -3165,6 +3254,10 @@
       startPresenceChannel();
       await syncFromSupabase();
       subscribeRealtime();
+      if (isAdmin()) {
+        await loadSupportMessages();
+        subscribeSupportRealtime();
+      }
     }
 
     
@@ -3436,6 +3529,28 @@
       const text = document.getElementById('chat-input').value.trim();
       const itemRef = document.getElementById('chat-item-ref').value;
       if (!text && !pendingChatAttachment) return;
+      if (isAdmin() && activeChatPeer === SUPPORT_PEER_ID) {
+        if (!text) return;
+        const wsId = currentProfile.workspace_id || currentProfile.id;
+        const { error } = await sb.from('support_messages').insert({
+          workspace_id: wsId,
+          sender_id: currentProfile.id,
+          sender_role: 'admin',
+          sender_name: currentProfile.nome || currentProfile.email || 'Administrador',
+          text,
+          read_by_admin: true,
+          read_by_support: false
+        });
+        if (error) {
+          showToast('Erro ao enviar ao suporte: ' + error.message);
+          return;
+        }
+        document.getElementById('chat-input').value = '';
+        await loadSupportMessages();
+        renderChatMessages();
+        showToast('✓ Mensagem enviada ao suporte');
+        return;
+      }
       const sender = currentProfile?.nome || currentProfile?.role || 'Usuário';
       const myThread = isAdmin() ? activeChatPeer : (currentProfile?.role || '');
       const att = pendingChatAttachment ? { ...pendingChatAttachment } : null;
