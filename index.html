@@ -919,9 +919,10 @@
               triggerBrowserNotification(newTop.title, newTop.body);
               showToast('🔔 ' + newTop.title);
             }
-            if ((state.messages || []).length > prevMsgCount) {
-              const chatModal = document.getElementById('modal-chat');
-              if (chatModal && !chatModal.classList.contains('hidden')) renderChatMessages();
+            const chatModal = document.getElementById('modal-chat');
+            if (chatModal && !chatModal.classList.contains('hidden')) {
+              renderChatContacts();
+              renderChatMessages();
             }
             updateBadges();
             renderNotificationsList();
@@ -1580,9 +1581,10 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         document.getElementById('chat-item-label').classList.add('hidden');
       }
       renderChatContacts();
+      markVisibleMessagesAsRead(false);
       renderChatMessages();
-      markVisibleMessagesAsRead();
       localStorage.setItem('read_msg_count_2027', String(getMyVisibleMessages().length));
+      markVisibleMessagesAsRead(true);
       updateBadges();
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1645,7 +1647,10 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
                 : `<a href="${m.attachment.dataUrl}" download="${m.attachment.name}" class="mt-2 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold ${isMine ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}">📎 ${m.attachment.name}</a>`
               ) : ''}
               <p class="mt-1.5 text-[15px] leading-relaxed">${m.text}</p>
-              ${isMine ? `<div class="mt-1 text-right text-[10px] font-bold ${(m.readBy || []).some((r) => r !== currentProfile?.role) ? 'text-emerald-200' : 'text-violet-200/80'}">${(m.readBy || []).some((r) => r !== currentProfile?.role) ? '✓✓ Lido' : '✓ Enviado'}</div>` : ''}
+              ${isMine
+                ? `<div class="mt-1 text-right text-[10px] font-bold ${(m.readBy || []).some((r) => r !== currentProfile?.role) ? 'text-emerald-200' : 'text-violet-200/80'}">${(m.readBy || []).some((r) => r !== currentProfile?.role) ? '✓✓ Lido' : '✓ Enviado'}</div>`
+                : `<div class="mt-1 text-right text-[10px] font-bold text-emerald-600">✓✓ Lido</div>`
+              }
             </div>
           </div>
         `;
@@ -2303,20 +2308,19 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
 
       const pills = document.getElementById('header-online-pills');
       const chatBar = document.getElementById('chat-online-bar');
-      const members = [
-        { id: 'admin', name: 'Admin' },
-        ...(state.people || []).map((p) => ({ id: p.id, name: p.name }))
-      ];
-      const uniqueMembers = members.filter((m, idx, arr) => arr.findIndex((x) => x.id === m.id) === idx);
+      const adminMember = { id: 'admin', name: 'Administrador' };
+      const visibleMembers = isAdmin()
+        ? [adminMember, ...(state.people || []).map((p) => ({ id: p.id, name: p.name }))].filter((m, idx, arr) => arr.findIndex((x) => x.id === m.id) === idx)
+        : [adminMember];
 
       if (pills) {
-        pills.innerHTML = uniqueMembers.map((m) => {
+        pills.innerHTML = visibleMembers.map((m) => {
           const isOn = onlineRoles.has(m.id) || m.id === role;
           return `<span class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${isOn ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40' : 'bg-white/10 text-indigo-200/70'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-400' : 'bg-slate-400'}"></span>${m.name}</span>`;
         }).join('');
       }
       if (chatBar) {
-        chatBar.innerHTML = uniqueMembers.map((m) => {
+        chatBar.innerHTML = visibleMembers.map((m) => {
           const isOn = onlineRoles.has(m.id) || m.id === role;
           return `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOn ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-400'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-500' : 'bg-slate-300'}"></span>${m.name} ${isOn ? 'online' : 'offline'}</span>`;
         }).join('');
@@ -2440,23 +2444,30 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       wrap.classList.add('flex');
     });
 
-    async function markVisibleMessagesAsRead() {
+    async function markVisibleMessagesAsRead(persistRemote = true) {
       const myRole = currentProfile?.role || '';
-      if (!myRole) return;
+      if (!myRole) return false;
       let changed = false;
-      for (const m of getMyVisibleMessages()) {
-        if (m.senderRole !== myRole) {
-          if (!Array.isArray(m.readBy)) m.readBy = [];
-          if (!m.readBy.includes(myRole)) {
-            m.readBy.push(myRole);
-            changed = true;
-          }
+      const visibleIds = new Set(getMyVisibleMessages().map((m) => String(m.id)));
+      state.messages = (state.messages || []).map((m) => {
+        if (!visibleIds.has(String(m.id))) return m;
+        const isFromOther = m.senderRole ? m.senderRole !== myRole : String(m.sender || '').toLowerCase() !== myRole;
+        if (!isFromOther) return m;
+        const readBy = Array.isArray(m.readBy) ? [...m.readBy] : [];
+        if (!readBy.includes(myRole)) {
+          readBy.push(myRole);
+          changed = true;
+          return { ...m, readBy, readAt: new Date().toISOString() };
         }
-      }
+        return m;
+      });
       if (changed) {
         saveState();
-        await saveSharedState(true);
+        if (persistRemote) {
+          await saveSharedState(true);
+        }
       }
+      return changed;
     }
 
     document.getElementById('form-chat')?.addEventListener('submit', async (e) => {
