@@ -2754,27 +2754,54 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     }
 
     async function resolveLoginEmail(identifier) {
-      let raw = String(identifier || '').trim();
+      const raw = String(identifier || '').trim();
+      if (!raw) return raw;
       if (raw.includes('@')) return raw;
-      // Verifica se o que foi digitado tem APENAS números e símbolos de telefone (ignora traços, parênteses, espaços, pontos)
+
+      const lower = raw.toLowerCase();
       const isPhone = /^[0-9\s\-\(\)\+\.]+$/.test(raw);
       const cleanPhone = isPhone ? raw.replace(/\D/g, '') : '';
-      try {
-        // 1. Tenta via função RPC segura (funciona mesmo sem o usuário estar logado / com RLS ativo)
-        const rpcInput = isPhone && cleanPhone.length >= 8 ? cleanPhone : raw.toLowerCase();
-        const { data: rpcEmail, error: rpcErr } = await sb.rpc('get_email_for_login', { login_input: rpcInput });
-        if (!rpcErr && rpcEmail) return rpcEmail;
 
-        // 2. Fallback: consulta direta na tabela profiles
+      // 1. Tenta RPC segura (com fallback de nomes de parâmetro caso a função tenha sido criada diferente)
+      const candidates = isPhone && cleanPhone.length >= 8 ? [cleanPhone, raw] : [lower, raw];
+      for (const cand of candidates) {
+        try {
+          const { data: rpcEmail, error: rpcErr } = await sb.rpc('get_email_for_login', { login_input: cand });
+          if (!rpcErr && rpcEmail) return String(rpcEmail).trim();
+        } catch {}
+      }
+
+      // 2. Fallback direto na tabela profiles (username, nome/apelido, telefone)
+      try {
         if (!isPhone) {
-          const { data: byUser } = await sb.from('profiles').select('email').eq('username', raw.toLowerCase()).maybeSingle();
-          if (byUser?.email) return byUser.email;
+          const { data: byUser } = await sb
+            .from('profiles')
+            .select('email')
+            .ilike('username', lower)
+            .limit(1)
+            .maybeSingle();
+          if (byUser?.email) return String(byUser.email).trim();
+
+          const { data: byName } = await sb
+            .from('profiles')
+            .select('email')
+            .ilike('nome', raw)
+            .limit(1)
+            .maybeSingle();
+          if (byName?.email) return String(byName.email).trim();
         }
+
         if (cleanPhone.length >= 8) {
-          const { data: byPhone } = await sb.from('profiles').select('email').eq('phone', cleanPhone).maybeSingle();
-          if (byPhone?.email) return byPhone.email;
+          const { data: byPhone } = await sb
+            .from('profiles')
+            .select('email')
+            .eq('phone', cleanPhone)
+            .limit(1)
+            .maybeSingle();
+          if (byPhone?.email) return String(byPhone.email).trim();
         }
       } catch {}
+
       return raw;
     }
 
@@ -2783,10 +2810,17 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const errEl = document.getElementById('login-error');
       errEl.textContent = '';
       const identifier = document.getElementById('login-email').value.trim();
-      const email = await resolveLoginEmail(identifier);
+      const password = document.getElementById('login-password').value;
+      const resolved = await resolveLoginEmail(identifier);
+
+      if (!identifier.includes('@') && !resolved.includes('@')) {
+        errEl.textContent = 'Não encontramos e-mail vinculado a esse usuário/celular. Verifique se a função SQL get_email_for_login foi criada e se o perfil tem e-mail salvo.';
+        return;
+      }
+
       const { error } = await sb.auth.signInWithPassword({
-        email,
-        password: document.getElementById('login-password').value
+        email: resolved,
+        password
       });
       if (error) {
         const msg = String(error.message || '').toLowerCase();
