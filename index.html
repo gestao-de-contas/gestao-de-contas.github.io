@@ -269,9 +269,9 @@
         </button>
         <button data-tab="pessoas" class="nav-btn flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition">
           <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
           </svg>
-          <span>Contas</span>
+          <span id="nav-pessoas-label">Devedores</span>
         </button>
         <button data-tab="pessoa_grafico" class="nav-btn user-only flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition">
           <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -714,6 +714,8 @@
       navGrid.className = admin
         ? 'mx-auto grid max-w-3xl grid-cols-4 gap-1 px-2 py-2'
         : 'mx-auto grid max-w-3xl grid-cols-2 gap-1 px-2 py-2';
+      const navLbl = document.getElementById('nav-pessoas-label');
+      if (navLbl) navLbl.textContent = admin ? 'Devedores' : 'Minhas Contas';
       if (currentProfile) document.getElementById('user-name').textContent = currentProfile.nome || currentProfile.role.toUpperCase();
       if (!admin && currentProfile) {
         if (state.activeTab !== 'pessoas' && state.activeTab !== 'pessoa_grafico') state.activeTab = 'pessoas';
@@ -1531,6 +1533,72 @@
               <p class="mt-1 text-[11px] font-semibold text-violet-700/90">Acumulado: ${brl(acum)}</p>
             </div>
           </div>
+          <!-- Gráfico: Receitas vs Despesas do Administrador -->
+          <div class="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-soft">
+            <h3 class="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-700">📊 Meu Fluxo Mensal (Receitas x Despesas)</h3>
+            <div class="no-scrollbar flex items-end gap-2 overflow-x-auto pb-2 pt-2">
+              ${(() => {
+                const maxV = Math.max(1, ...monthly.map((x) => Math.max(x.rec, x.desp)));
+                return monthly.map((x) => {
+                  const hR = x.rec > 0 ? Math.max(6, Math.round((x.rec / maxV) * 100)) : 0;
+                  const hD = x.desp > 0 ? Math.max(6, Math.round((x.desp / maxV) * 100)) : 0;
+                  return `
+                    <button type="button" onclick="goMonth(${x.m})" class="flex min-w-[46px] flex-1 flex-col items-center gap-1.5 rounded-xl p-1 hover:bg-slate-50">
+                      <div class="flex h-28 w-full items-end justify-center gap-1 rounded-lg bg-slate-50 p-1 ring-1 ring-slate-100">
+                        <div style="height:${hR}%" title="Receitas: ${brl(x.rec)}" class="w-3 rounded-t-sm bg-emerald-500"></div>
+                        <div style="height:${hD}%" title="Despesas: ${brl(x.desp)}" class="w-3 rounded-t-sm bg-rose-500"></div>
+                      </div>
+                      <span class="text-[10px] font-bold text-slate-600">${monthYearShort(x.m)}</span>
+                    </button>
+                  `;
+                }).join('');
+              })()}
+            </div>
+            <div class="mt-2 flex items-center justify-center gap-4 text-[10px] font-bold text-slate-500">
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span> Recebimentos</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-rose-500"></span> Minhas Contas</span>
+            </div>
+          </div>
+
+          <!-- Gráfico: Quem te deve (Devedores) -->
+          ${(state.people || []).length ? `
+          <div class="rounded-3xl border border-indigo-100 bg-white p-4 shadow-soft">
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">👥 Pessoas que me devem</h3>
+              <button type="button" onclick="state.activeTab='pessoas'; state.activePersonId=''; saveState(); render();" class="text-[11px] font-bold text-indigo-600 hover:underline">Ver lista</button>
+            </div>
+            <div class="space-y-2.5">
+              ${(() => {
+                const pStats = (state.people || []).map((p) => {
+                  const pItems = (state.personItems || []).filter((x) => x.personId === p.id);
+                  const total = pItems.reduce((a, b) => a + Number(b.valor || 0), 0);
+                  const pago = pItems.filter((x) => normalizeStatus(x.status) === 'pago').reduce((a, b) => a + Number(b.valor || 0), 0);
+                  const falta = total - pago;
+                  return { p, total, pago, falta, pct: total > 0 ? Math.round((pago / total) * 100) : 0 };
+                });
+                const maxP = Math.max(1, ...pStats.map((s) => s.total));
+                return pStats.map((s) => `
+                  <button type="button" onclick="state.activeTab='pessoas'; state.activePersonId='${s.p.id}'; saveState(); render();" class="w-full rounded-2xl border border-slate-100 bg-slate-50/70 p-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50/30">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-extrabold text-slate-900">👤 ${s.p.name}</span>
+                      <span class="font-extrabold text-indigo-700">${brl(s.falta)} <span class="text-[10px] font-semibold text-slate-400">falta</span></span>
+                    </div>
+                    <div class="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div style="width:${Math.max(s.total > 0 ? 4 : 0, Math.round((s.total / maxP) * 100))}%" class="relative h-full rounded-full bg-violet-500">
+                        ${s.pct > 0 ? `<div style="width:${s.pct}%" class="h-full rounded-full bg-emerald-500"></div>` : ''}
+                      </div>
+                    </div>
+                    <div class="mt-1 flex justify-between text-[10px] font-semibold text-slate-500">
+                      <span class="text-emerald-700">Pago: ${brl(s.pago)} (${s.pct}%)</span>
+                      <span>Total: ${brl(s.total)}</span>
+                    </div>
+                  </button>
+                `).join('');
+              })()}
+            </div>
+          </div>
+          ` : ''}
+
           <div class="space-y-2.5">
             ${monthly.map((x) => `
               <button type="button" onclick="goMonth(${x.m})" class="flex w-full items-center justify-between rounded-2xl border border-slate-200/70 bg-white px-4 py-3.5 text-left shadow-soft transition hover:border-violet-300">
@@ -1638,6 +1706,41 @@
     function renderPessoas() {
       const admin = isAdmin();
       const visiblePeople = admin ? state.people : state.people.filter((p) => p.id === currentProfile.role);
+      if (admin && visiblePeople.length && !state.activePersonId) {
+        return `
+          <section class="space-y-4">
+            <div class="rounded-3xl border border-violet-100 bg-gradient-to-br from-violet-50 via-purple-50/70 to-indigo-50/60 p-5 shadow-card">
+              <p class="text-[11px] font-extrabold uppercase tracking-wide text-violet-700">👥 Pessoas que te devem</p>
+              <p class="mt-1 text-xs text-slate-600">Toque em uma pessoa para abrir as dívidas, empréstimos e gráficos dela.</p>
+            </div>
+            <div class="space-y-2.5">
+              ${visiblePeople.map((p) => {
+                const pItems = state.personItems.filter((x) => x.personId === p.id);
+                const total = pItems.reduce((a, b) => a + Number(b.valor || 0), 0);
+                const pago = pItems.filter((x) => normalizeStatus(x.status) === 'pago').reduce((a, b) => a + Number(b.valor || 0), 0);
+                const atras = pItems.filter((x) => normalizeStatus(x.status) === 'atrasado').length;
+                const falta = total - pago;
+                const dotCls = atras > 0 ? 'bg-rose-500 ring-rose-200' : (total > 0 && falta <= 0 ? 'bg-emerald-500 ring-emerald-200' : 'bg-amber-400 ring-amber-200');
+                return `
+                  <button type="button" onclick="selectPerson('${p.id}')" class="flex w-full items-center justify-between gap-3 rounded-3xl border border-slate-200/80 bg-white p-4 text-left shadow-soft transition hover:border-violet-300 active:scale-[0.99]">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span class="h-3 w-3 shrink-0 rounded-full ring-2 ${dotCls}"></span>
+                      <div class="min-w-0">
+                        <p class="truncate text-sm font-extrabold text-slate-900">👤 ${p.name}</p>
+                        <p class="mt-0.5 text-[11px] font-medium text-slate-500">${pItems.length} item(ns) · Pago: ${brl(pago)}${atras > 0 ? ` · <span class="font-bold text-rose-600">${atras} atras.</span>` : ''}</p>
+                      </div>
+                    </div>
+                    <div class="shrink-0 text-right">
+                      <p class="text-[10px] font-bold uppercase text-slate-400">Falta pagar</p>
+                      <p class="text-sm font-extrabold ${atras > 0 ? 'text-rose-600' : (falta <= 0 ? 'text-emerald-600' : 'text-violet-700')}">${brl(falta)}</p>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+      }
       const person = visiblePeople.find((p) => p.id === state.activePersonId) || visiblePeople[0] || state.people[0];
       if (!person) {
         if (admin) {
@@ -1674,8 +1777,11 @@
         - loanList.filter((x) => x.tipo === 'pagamento').reduce((a, b) => a + Number(b.valor || 0), 0);
 
       const personPills = admin ? `
-        <div class="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-          ${visiblePeople.map((p) => `<button type="button" onclick="selectPerson('${p.id}')" class="shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${p.id === person.id ? st.pill : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">${p.name}</button>`).join('')}
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="backToDevedoresList()" class="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50">← Lista</button>
+          <div class="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+            ${visiblePeople.map((p) => `<button type="button" onclick="selectPerson('${p.id}')" class="shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${p.id === person.id ? st.pill : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">${p.name}</button>`).join('')}
+          </div>
         </div>
       ` : '';
       const mPills = availMonths.map((idx) => `
@@ -2013,9 +2119,15 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p class="text-xs font-extrabold text-indigo-950">🔑 Convidar Pessoa (Login Próprio)</p>
-                    <p class="text-[11px] text-indigo-800/80">Gere um código único para a pessoa entrar <b>apenas</b> no seu espaço.</p>
+                    <p class="text-[11px] text-indigo-800/80">Escolha quem é a pessoa para que ela já entre direto no perfil e nas contas dela.</p>
                   </div>
-                  <button type="button" onclick="generateInviteCode()" class="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-indigo-700">+ Gerar Código</button>
+                </div>
+                <div class="mt-2.5 flex flex-wrap gap-2">
+                  <select id="invite-person-select" class="min-w-[160px] flex-1 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800">
+                    <option value="">(Opcional) Vincular a uma pessoa já cadastrada...</option>
+                    ${(state.people || []).map((p) => `<option value="${p.id}">👤 ${p.name}</option>`).join('')}
+                  </select>
+                  <button type="button" onclick="generateInviteCode()" class="rounded-xl bg-indigo-600 px-3.5 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-indigo-700">+ Gerar Código</button>
                 </div>
                 <div id="invite-code-box" class="mt-2 hidden items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2">
                   <div>
@@ -2653,6 +2765,7 @@
     function selectMonth(m) { state.selectedMonth = m; saveState(); render(); }
     function setMesFilter(f) { state.mesFilter = state.mesFilter === f ? 'todos' : f; saveState(); render(); }
     function selectPerson(pid) { state.activePersonId = pid; saveState(); render(); }
+    function backToDevedoresList() { state.activePersonId = ''; saveState(); render(); }
     function selectPersonMonth(m) { state.personMonth = m; saveState(); render(); }
 
     function populateScopeOptions() {
@@ -2945,18 +3058,28 @@
     let lastGeneratedInviteCode = '';
     async function generateInviteCode() {
       if (!isAdmin() || !currentProfile) return;
+      const sel = document.getElementById('invite-person-select');
+      const targetPersonId = sel ? sel.value : '';
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       const rand = (n) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
       const code = `${rand(4)}-${rand(4)}`;
       const wsId = currentProfile.workspace_id || currentProfile.id;
-      const { error } = await sb.from('invites').insert({
+      const payload = {
         code,
         workspace_id: wsId,
         created_by: currentProfile.id,
         used: false
-      });
+      };
+      if (targetPersonId) payload.target_person_id = targetPersonId;
+      let { error } = await sb.from('invites').insert(payload);
+      if (error && String(error.message || '').includes('target_person_id')) {
+        // Fallback caso a coluna ainda não exista no Supabase
+        delete payload.target_person_id;
+        const fb = await sb.from('invites').insert(payload);
+        error = fb.error;
+      }
       if (error) {
-        showToast('Erro ao gerar código: rode o SQL de invites no Supabase.');
+        showToast('Erro ao gerar código: ' + error.message);
         return;
       }
       lastGeneratedInviteCode = code;
@@ -2964,7 +3087,7 @@
       const val = document.getElementById('invite-code-value');
       if (val) val.textContent = code;
       if (box) { box.classList.remove('hidden'); box.classList.add('flex'); }
-      showToast('✓ Código de convite gerado!');
+      showToast(targetPersonId ? '✓ Código vinculado à pessoa!' : '✓ Código de convite gerado!');
     }
 
     async function copyInviteLink() {
@@ -3154,7 +3277,11 @@
           msgEl.textContent = 'Informe o código de convite do administrador.';
           return;
         }
-        const { data: inv, error: invErr } = await sb.from('invites').select('id, workspace_id, used').eq('code', inviteCode).maybeSingle();
+        let { data: inv, error: invErr } = await sb.from('invites').select('id, workspace_id, used, target_person_id').eq('code', inviteCode).maybeSingle();
+        if (invErr && String(invErr.message || '').includes('target_person_id')) {
+          const fb = await sb.from('invites').select('id, workspace_id, used').eq('code', inviteCode).maybeSingle();
+          inv = fb.data; invErr = fb.error;
+        }
         if (invErr || !inv) {
           msgEl.textContent = 'Código de convite inválido.';
           return;
@@ -3181,7 +3308,9 @@
         try {
           if (accountType === 'member' && targetWorkspaceId) {
             const safeSlug = (username || nome || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
-            const memberRole = `${safeSlug}_${String(data.user.id).slice(0, 4)}`;
+            const memberRole = (typeof inv !== 'undefined' && inv && inv.target_person_id)
+              ? inv.target_person_id
+              : `${safeSlug}_${String(data.user.id).slice(0, 4)}`;
             await sb.from('profiles').upsert({
               id: data.user.id,
               nome,
