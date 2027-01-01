@@ -195,10 +195,12 @@
     <header class="sticky top-0 z-30 border-b border-indigo-900/15 bg-gradient-to-r from-slate-900 via-indigo-950 to-violet-950 text-white shadow-lg shadow-indigo-950/20">
       <div class="mx-auto flex max-w-3xl items-center justify-between gap-2.5 px-3.5 py-3">
         <div class="flex min-w-0 items-center gap-2.5">
-          <button id="btn-profile-avatar" type="button" onclick="openProfileModal()" title="Editar foto de perfil" class="group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 to-indigo-500 text-sm font-extrabold text-white ring-2 ring-white/40 shadow-md transition hover:scale-105 active:scale-95 overflow-hidden">
-            <img id="header-avatar-img" src="" alt="Perfil" class="hidden h-full w-full object-cover" />
-            <span id="header-avatar-fallback">GC</span>
-            <span class="absolute bottom-0 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-[9px] text-slate-950 ring-2 ring-slate-900">✎</span>
+          <button id="btn-profile-avatar" type="button" onclick="openProfileModal()" title="Editar foto de perfil" class="group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 to-indigo-500 text-sm font-extrabold text-white ring-2 ring-white/40 shadow-md transition hover:scale-105 active:scale-95">
+            <span class="flex h-full w-full items-center justify-center overflow-hidden rounded-full">
+              <img id="header-avatar-img" src="" alt="Perfil" class="hidden h-full w-full object-cover" />
+              <span id="header-avatar-fallback">GC</span>
+            </span>
+            <span class="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-[10px] font-bold text-slate-950 shadow-md ring-2 ring-slate-900 transition group-hover:scale-110">✎</span>
           </button>
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
@@ -209,15 +211,10 @@
             </div>
             <div class="mt-0.5 flex flex-wrap items-center gap-2">
               <p id="live-date-label" class="truncate text-[11px] font-medium text-indigo-100/90"></p>
-              <div id="header-online-pills" class="flex items-center gap-1"></div>
             </div>
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
-          <button id="btn-help" type="button" onclick="openHelpModal()" title="Ajuda e Guia do Site" class="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-white/15 text-xs font-extrabold text-white backdrop-blur hover:bg-white/25 active:scale-95">?</button>
-          <button id="btn-reset" type="button" class="admin-only flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white backdrop-blur hover:bg-white/20 active:scale-95">
-            <span>Restaurar</span>
-          </button>
           <button id="btn-logout" type="button" class="rounded-full bg-white px-3 py-1.5 text-[10px] font-extrabold text-slate-900 shadow-sm hover:bg-indigo-50 active:scale-95">
             Sair
           </button>
@@ -1166,6 +1163,43 @@
       showToast('✓ Pessoa adicionada');
     }
 
+    async function clearPersonDataFromAjustes() {
+      if (!isAdmin()) return;
+      const sel = document.getElementById('clear-person-select');
+      const pid = sel?.value || '';
+      if (!pid) { showToast('Selecione uma pessoa primeiro.'); return; }
+      const p = (state.people || []).find((x) => x.id === pid);
+      if (!confirm(`Limpar TODAS as contas e empréstimos de "${p ? p.name : pid}"? A pessoa continuará cadastrada.`)) return;
+      try {
+        const wsId = currentProfile?.workspace_id || currentProfile?.id;
+        let q = sb.from('transactions').delete().eq('owner_role', pid);
+        if (wsId) q = q.eq('workspace_id', wsId);
+        await q;
+      } catch {}
+      state.personItems = (state.personItems || []).filter((x) => x.personId !== pid);
+      state.personLoans = (state.personLoans || []).filter((x) => x.personId !== pid);
+      saveState();
+      await saveSharedState(true);
+      render();
+      showToast('✓ Dados da pessoa limpos');
+    }
+
+    async function clearAllWorkspaceDataFromAjustes() {
+      if (!isAdmin()) return;
+      if (!confirm('ATENÇÃO: Isso vai apagar TODOS os lançamentos (seus meses, pessoas e empréstimos) deste espaço. Deseja continuar?')) return;
+      try {
+        const wsId = currentProfile?.workspace_id || currentProfile?.id;
+        if (wsId) await sb.from('transactions').delete().eq('workspace_id', wsId);
+      } catch {}
+      state.mesItems = [];
+      state.personItems = [];
+      state.personLoans = [];
+      saveState();
+      await saveSharedState(true);
+      render();
+      showToast('✓ Todos os lançamentos foram limpos');
+    }
+
     async function deletePersonFromAjustes(personId) {
       if (!isAdmin()) return;
       const p = (state.people || []).find((x) => x.id === personId);
@@ -1869,14 +1903,37 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       return `
         <section class="space-y-4">
           <div class="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-soft">
-            <h2 class="text-sm font-extrabold text-slate-900">Backup e Restauração (JSON)</h2>
-            <p class="mt-1 text-xs text-slate-500">Baixe uma cópia de segurança dos seus dados ou restaure um arquivo anterior.</p>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-extrabold text-slate-900">❓ Ajuda e Guia do Site</h2>
+                <p class="mt-0.5 text-xs text-slate-500">Veja como usar todas as funções do painel.</p>
+              </div>
+              <button type="button" onclick="openHelpModal()" class="shrink-0 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100">Abrir Guia</button>
+            </div>
+          </div>
+
+          <div class="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-soft">
+            <h2 class="text-sm font-extrabold text-slate-900">Backup, Restauração e Limpeza</h2>
+            <p class="mt-1 text-xs text-slate-500">Baixe uma cópia de segurança, restaure uma versão anterior ou limpe dados específicos.</p>
             <div class="mt-3 flex flex-wrap gap-2">
               <button type="button" onclick="exportBackupJson()" class="rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-violet-700">⬇️ Baixar Backup (.json)</button>
               <label class="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
-                <span>⬆️ Importar Backup (.json)</span>
+                <span>⬆️ Restaurar Backup (.json)</span>
                 <input type="file" accept=".json,application/json" class="hidden" onchange="importBackupJson(this.files[0]); this.value='';" />
               </label>
+              <button type="button" onclick="openResetModal()" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-800 hover:bg-amber-100">🔄 Restaurar do Servidor</button>
+            </div>
+            <div class="mt-4 border-t border-slate-100 pt-4">
+              <h3 class="text-xs font-extrabold text-rose-700">🗑️ Limpar dados</h3>
+              <p class="mt-0.5 text-[11px] text-slate-500">Limpe as contas/empréstimos de uma pessoa específica ou zere todos os lançamentos do seu espaço.</p>
+              <div class="mt-2.5 flex flex-wrap gap-2">
+                <select id="clear-person-select" class="min-w-[160px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800">
+                  <option value="">Selecione uma pessoa...</option>
+                  ${(state.people || []).map((p) => `<option value="${p.id}">${p.name}</option>`).join('')}
+                </select>
+                <button type="button" onclick="clearPersonDataFromAjustes()" class="rounded-xl bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">Limpar Pessoa</button>
+                <button type="button" onclick="clearAllWorkspaceDataFromAjustes()" class="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-rose-700">Limpar Tudo</button>
+              </div>
             </div>
           </div>
 
@@ -1981,6 +2038,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     function selectChatPeer(peerId) {
       activeChatPeer = peerId;
       renderChatContacts();
+      renderHeaderAvatarAndOnline();
       markVisibleMessagesAsRead(true);
       renderChatMessages();
     }
@@ -2007,7 +2065,8 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       bar.innerHTML = peers.map((p) => {
         const count = getMyVisibleMessages(p.id).length;
         const active = p.id === activeChatPeer;
-        return `<button type="button" onclick="selectChatPeer('${p.id}')" class="shrink-0 rounded-full px-4 py-2 text-sm font-bold transition ${active ? 'bg-violet-600 text-white shadow-md shadow-violet-600/25' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">👤 ${p.name} <span class="ml-1 rounded-full ${active ? 'bg-white/25 text-white' : 'bg-white text-slate-600'} px-2 py-0.5 text-[11px]">${count}</span></button>`;
+        const isOn = onlineRoles.has(p.id);
+        return `<button type="button" onclick="selectChatPeer('${p.id}')" class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${active ? 'bg-violet-600 text-white shadow-md shadow-violet-600/25' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"><span class="h-2.5 w-2.5 rounded-full ${isOn ? 'bg-emerald-400 ring-2 ring-emerald-200/70' : 'bg-slate-400'}" title="${isOn ? 'Online' : 'Offline'}"></span><span>${p.name}</span><span class="ml-0.5 rounded-full ${active ? 'bg-white/25 text-white' : 'bg-white text-slate-600'} px-2 py-0.5 text-[11px]">${count}</span></button>`;
       }).join('');
     }
 
@@ -2619,7 +2678,8 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       showToast('✓ Salvo e sincronizado');
     });
 
-    document.getElementById('btn-reset').addEventListener('click', () => { const m = document.getElementById('modal-reset'); m.classList.remove('hidden'); m.classList.add('flex'); });
+    function openResetModal() { const m = document.getElementById('modal-reset'); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } }
+    document.getElementById('btn-reset')?.addEventListener('click', openResetModal);
     document.getElementById('cancel-reset').addEventListener('click', () => { const m = document.getElementById('modal-reset'); m.classList.add('hidden'); m.classList.remove('flex'); });
     document.getElementById('confirm-reset').addEventListener('click', async () => {
       localStorage.removeItem(getStorageKey());
@@ -3065,12 +3125,18 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         }).join('');
       }
       if (chatBar) {
-        chatBar.innerHTML = visibleMembers.map((m) => {
-          const isOn = onlineRoles.has(m.id) || m.id === role;
-          const seen = state.lastSeenByRole?.[m.id];
-          const statusTxt = isOn ? 'online' : `visto por último em ${formatLastSeen(seen)}`;
-          return `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOn ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-500' : 'bg-slate-400'}"></span>${m.name} · ${statusTxt}</span>`;
-        }).join('');
+        const targetPeerId = isAdmin() ? (activeChatPeer || state.people?.[0]?.id || '') : 'admin';
+        const targetPeerObj = isAdmin()
+          ? (state.people || []).find((p) => p.id === targetPeerId)
+          : adminMember;
+        if (targetPeerObj) {
+          const isOn = onlineRoles.has(targetPeerId);
+          const seen = state.lastSeenByRole?.[targetPeerId];
+          const statusTxt = isOn ? 'online' : (seen ? `visto por último em ${formatLastSeen(seen)}` : 'offline');
+          chatBar.innerHTML = `<span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${isOn ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500'}"><span class="h-2 w-2 rounded-full ${isOn ? 'bg-emerald-500' : 'bg-slate-400'}"></span>${statusTxt}</span>`;
+        } else {
+          chatBar.innerHTML = '';
+        }
       }
     }
 
