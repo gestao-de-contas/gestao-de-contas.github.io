@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.6</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.7</p>
     </div>
   </div>
 
@@ -721,7 +721,7 @@
       }
     }
 
-    const APP_VERSION = 'v4.6';
+    const APP_VERSION = 'v4.7';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -3219,6 +3219,11 @@
         };
         const { data: inserted } = await sb.from('profiles').upsert(newProfile, { onConflict: 'id' }).select().maybeSingle();
         profile = inserted || newProfile;
+      }
+      // Se for conta de suporte, redireciona automaticamente para a Central de Suporte
+      if (profile.role === 'support') {
+        window.location.replace('suporte.html');
+        return;
       }
       if (!profile.workspace_id) {
         profile.workspace_id = profile.role === 'admin' ? user.id : user.id;

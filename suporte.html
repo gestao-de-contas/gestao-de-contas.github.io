@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Central de Suporte — Gestão de Contas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { background-color: #F4F5F9; color: #0F172A; font-family: 'Inter', system-ui, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- Login do Suporte -->
+  <div id="auth-screen" class="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-indigo-950 to-violet-950 p-4">
+    <div class="w-full max-w-sm rounded-3xl border border-white/15 bg-white p-6 shadow-2xl">
+      <div class="mb-4 flex items-center gap-3">
+        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-2xl text-white shadow-lg shadow-indigo-600/30">🛠️</div>
+        <div>
+          <h1 class="text-lg font-extrabold text-slate-900">Central de Suporte</h1>
+          <p class="text-xs font-medium text-slate-500">Acesso exclusivo da equipe de atendimento</p>
+        </div>
+      </div>
+      <form id="form-login" class="space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">E-mail do suporte</label>
+          <input id="login-email" type="email" required placeholder="suporte@exemplo.com" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Senha</label>
+          <input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white" />
+        </div>
+        <button type="submit" class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-md hover:bg-indigo-700">
+          Entrar no Suporte
+        </button>
+        <p id="login-error" class="min-h-[18px] text-center text-xs font-semibold text-rose-600"></p>
+      </form>
+      <a href="index.html" class="mt-2 block text-center text-xs font-semibold text-indigo-600 hover:underline">← Voltar para o login principal</a>
+    </div>
+  </div>
+
+  <!-- Painel do Suporte -->
+  <div id="support-shell" class="hidden min-h-screen flex-col">
+    <header class="sticky top-0 z-20 border-b border-indigo-900/15 bg-gradient-to-r from-slate-900 via-indigo-950 to-violet-950 px-4 py-3 text-white shadow-md">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-3">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-xl">🛠️</div>
+          <div class="min-w-0">
+            <h1 class="truncate text-sm font-extrabold sm:text-base">Central de Suporte</h1>
+            <p id="support-user-label" class="truncate text-[11px] text-indigo-200">Somente atendimento — sem acesso às contas financeiras</p>
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <button type="button" onclick="loadMessages()" class="rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25">↻ Atualizar</button>
+          <button id="btn-logout" type="button" class="rounded-full bg-white px-3.5 py-1.5 text-xs font-extrabold text-slate-900 hover:bg-indigo-50">Sair</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-6xl flex-1 space-y-4 p-4">
+      <!-- Indicadores -->
+      <section class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-slate-500">Conversas</p>
+          <p id="stat-total" class="mt-0.5 text-2xl font-extrabold text-slate-900">0</p>
+        </div>
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-3.5 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-rose-700">Não lidas</p>
+          <p id="stat-unread" class="mt-0.5 text-2xl font-extrabold text-rose-700">0</p>
+        </div>
+        <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-amber-700">Em aberto</p>
+          <p id="stat-open" class="mt-0.5 text-2xl font-extrabold text-amber-800">0</p>
+        </div>
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-emerald-700">Resolvidas</p>
+          <p id="stat-resolved" class="mt-0.5 text-2xl font-extrabold text-emerald-700">0</p>
+        </div>
+      </section>
+
+      <!-- Workspace de Atendimento -->
+      <section class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <!-- Lista de Administradores -->
+        <div class="flex max-h-[72vh] flex-col rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div class="mb-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-extrabold text-slate-900">Administradores</h2>
+              <span id="threads-count-pill" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">0</span>
+            </div>
+            <input id="search-threads" type="text" oninput="renderThreads()" placeholder="Buscar por nome ou ID..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white" />
+            <div class="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+              <button type="button" data-filter="all" onclick="setFilter('all')" class="flt-btn shrink-0 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white">Todas</button>
+              <button type="button" data-filter="unread" onclick="setFilter('unread')" class="flt-btn shrink-0 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-600">Não lidas</button>
+              <button type="button" data-filter="open" onclick="setFilter('open')" class="flt-btn shrink-0 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-600">Abertas</button>
+              <button type="button" data-filter="resolved" onclick="setFilter('resolved')" class="flt-btn shrink-0 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-600">Resolvidas</button>
+            </div>
+          </div>
+          <div id="threads-list" class="flex-1 space-y-2 overflow-y-auto pr-1">
+            <p class="py-8 text-center text-xs text-slate-400">Nenhuma conversa ainda.</p>
+          </div>
+        </div>
+
+        <!-- Chat Ativo -->
+        <div class="flex h-[72vh] flex-col rounded-3xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-2">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div class="min-w-0">
+              <h2 id="active-thread-title" class="truncate text-sm font-extrabold text-slate-900">Selecione uma conversa</h2>
+              <p id="active-thread-sub" class="truncate text-[11px] text-slate-500">As respostas chegam em tempo real no chat do administrador.</p>
+            </div>
+            <div id="thread-actions" class="hidden shrink-0 items-center gap-1.5">
+              <button type="button" onclick="copyActiveWorkspaceId()" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100">📋 Copiar ID</button>
+              <button id="btn-toggle-resolved" type="button" onclick="toggleResolved()" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700">✓ Marcar Resolvido</button>
+            </div>
+          </div>
+
+          <div id="messages-box" class="mb-3 flex-1 space-y-2.5 overflow-y-auto rounded-2xl bg-slate-50 p-3">
+            <p class="py-12 text-center text-xs text-slate-400">Escolha um administrador na lista ao lado para responder.</p>
+          </div>
+
+          <!-- Respostas Rápidas -->
+          <div id="quick-replies" class="no-scrollbar mb-2 flex gap-1.5 overflow-x-auto pb-1">
+            <button type="button" onclick="useQuickReply('Olá! Recebi sua mensagem e já estou verificando para você.')" class="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100">👋 Em análise</button>
+            <button type="button" onclick="useQuickReply('Pode me informar qual tela ou ação você estava fazendo quando o problema aconteceu?')" class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100">❓ Pedir detalhes</button>
+            <button type="button" onclick="useQuickReply('Tente atualizar a página (ou sair e entrar novamente) e me diga se resolveu!')" class="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100">🔄 Pedir p/ atualizar</button>
+            <button type="button" onclick="useQuickReply('Problema resolvido! Qualquer coisa é só chamar por aqui novamente.')" class="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100">✅ Resolvido</button>
+          </div>
+
+          <form id="form-reply" class="flex gap-2 border-t border-slate-100 pt-3">
+            <input id="reply-input" type="text" disabled placeholder="Digite sua resposta para o administrador..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white disabled:opacity-60" />
+            <button id="reply-btn" type="submit" disabled class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50">Enviar</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="pointer-events-none fixed left-1/2 top-16 z-50 hidden -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-lg"></div>
+
+  <script>
+    const SUPABASE_URL = 'https://ilyznbkdzwmrwokmbapu.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_xnb_x3DFrprQKdSl1YdOug_KQ_7DuqV';
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentProfile = null;
+    let allMessages = [];
+    let activeWorkspaceId = null;
+    let activeFilter = 'all';
+    let realtimeCh = null;
+    let resolvedMap = {};
+    try { resolvedMap = JSON.parse(localStorage.getItem('support_resolved_map') || '{}'); } catch {}
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => el.classList.add('hidden'), 2200);
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function setFilter(f) {
+      activeFilter = f;
+      document.querySelectorAll('.flt-btn').forEach((b) => {
+        const active = b.dataset.filter === f;
+        b.className = `flt-btn shrink-0 rounded-full px-3 py-1 text-[11px] font-bold transition ${active ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`;
+      });
+      renderThreads();
+    }
+
+    function useQuickReply(text) {
+      if (!activeWorkspaceId) {
+        showToast('Selecione uma conversa primeiro.');
+        return;
+      }
+      const inp = document.getElementById('reply-input');
+      inp.value = text;
+      inp.focus();
+    }
+
+    async function copyActiveWorkspaceId() {
+      if (!activeWorkspaceId) return;
+      try {
+        await navigator.clipboard.writeText(activeWorkspaceId);
+        showToast('✓ ID copiado!');
+      } catch {
+        prompt('ID do administrador:', activeWorkspaceId);
+      }
+    }
+
+    function toggleResolved() {
+      if (!activeWorkspaceId) return;
+      resolvedMap[activeWorkspaceId] = !resolvedMap[activeWorkspaceId];
+      localStorage.setItem('support_resolved_map', JSON.stringify(resolvedMap));
+      updateResolvedButton();
+      renderThreads();
+      showToast(resolvedMap[activeWorkspaceId] ? '✓ Marcado como resolvido' : 'Chamado reaberto');
+    }
+
+    function updateResolvedButton() {
+      const btn = document.getElementById('btn-toggle-resolved');
+      if (!btn || !activeWorkspaceId) return;
+      const isRes = Boolean(resolvedMap[activeWorkspaceId]);
+      btn.textContent = isRes ? '↺ Reabrir chamado' : '✓ Marcar Resolvido';
+      btn.className = isRes
+        ? 'rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-600'
+        : 'rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700';
+    }
+
+    function buildThreads() {
+      const map = new Map();
+      for (const m of allMessages) {
+        const ws = m.workspace_id;
+        if (!map.has(ws)) {
+          map.set(ws, {
+            workspace_id: ws,
+            name: m.sender_role === 'admin' ? (m.sender_name || 'Administrador') : 'Administrador',
+            lastMsg: m,
+            unread: 0,
+            resolved: Boolean(resolvedMap[ws])
+          });
+        }
+        const entry = map.get(ws);
+        if (m.sender_role === 'admin' && m.sender_name) entry.name = m.sender_name;
+        entry.lastMsg = m;
+        if (m.sender_role === 'admin' && !m.read_by_support) entry.unread++;
+      }
+      return Array.from(map.values()).sort((a, b) => new Date(b.lastMsg.created_at) - new Date(a.lastMsg.created_at));
+    }
+
+    async function loadMessages() {
+      const { data, error } = await sb
+        .from('support_messages')
+        .select('*')
+        .order('created_at', { ascending: true });
+      if (error) {
+        showToast('Erro ao carregar mensagens: ' + error.message);
+        return;
+      }
+      allMessages = data || [];
+      renderThreads();
+      renderChat();
+    }
+
+    function renderThreads() {
+      const all = buildThreads();
+      const totalUnread = all.reduce((a, t) => a + (t.unread > 0 ? 1 : 0), 0);
+      const totalResolved = all.filter((t) => t.resolved).length;
+      const totalOpen = all.length - totalResolved;
+
+      document.getElementById('stat-total').textContent = String(all.length);
+      document.getElementById('stat-unread').textContent = String(totalUnread);
+      document.getElementById('stat-open').textContent = String(totalOpen);
+      document.getElementById('stat-resolved').textContent = String(totalResolved);
+
+      const q = (document.getElementById('search-threads').value || '').trim().toLowerCase();
+      let filtered = all;
+      if (activeFilter === 'unread') filtered = filtered.filter((t) => t.unread > 0);
+      if (activeFilter === 'open') filtered = filtered.filter((t) => !t.resolved);
+      if (activeFilter === 'resolved') filtered = filtered.filter((t) => t.resolved);
+      if (q) {
+        filtered = filtered.filter((t) =>
+          String(t.name).toLowerCase().includes(q) || String(t.workspace_id).toLowerCase().includes(q)
+        );
+      }
+      document.getElementById('threads-count-pill').textContent = String(filtered.length);
+
+      const box = document.getElementById('threads-list');
+      if (!filtered.length) {
+        box.innerHTML = '<p class="py-8 text-center text-xs text-slate-400">Nenhuma conversa encontrada.</p>';
+        return;
+      }
+      box.innerHTML = filtered.map((t) => {
+        const isActive = t.workspace_id === activeWorkspaceId;
+        return `
+          <button type="button" onclick="selectThread('${t.workspace_id}')" class="w-full rounded-2xl border p-3 text-left transition ${isActive ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-xs font-extrabold text-slate-900">${t.name}</span>
+              <div class="flex shrink-0 items-center gap-1">
+                ${t.resolved ? '<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-extrabold text-emerald-700">Resolvido</span>' : ''}
+                ${t.unread > 0 ? `<span class="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white">${t.unread}</span>` : ''}
+              </div>
+            </div>
+            <p class="mt-1 truncate text-[11px] text-slate-600">${t.lastMsg.text || ''}</p>
+            <p class="mt-0.5 text-[10px] font-medium text-slate-400">${formatTime(t.lastMsg.created_at)} · ID: ${String(t.workspace_id).slice(0, 8)}</p>
+          </button>
+        `;
+      }).join('');
+    }
+
+    async function selectThread(wsId) {
+      activeWorkspaceId = wsId;
+      document.getElementById('reply-input').disabled = false;
+      document.getElementById('reply-btn').disabled = false;
+      const act = document.getElementById('thread-actions');
+      act.classList.remove('hidden');
+      act.classList.add('flex');
+      updateResolvedButton();
+      renderThreads();
+      renderChat();
+
+      const unreadIds = allMessages
+        .filter((m) => m.workspace_id === wsId && m.sender_role === 'admin' && !m.read_by_support)
+        .map((m) => m.id);
+      if (unreadIds.length) {
+        await sb.from('support_messages').update({ read_by_support: true }).in('id', unreadIds);
+        for (const m of allMessages) {
+          if (unreadIds.includes(m.id)) m.read_by_support = true;
+        }
+        renderThreads();
+      }
+    }
+
+    function renderChat() {
+      const box = document.getElementById('messages-box');
+      const title = document.getElementById('active-thread-title');
+      const sub = document.getElementById('active-thread-sub');
+      if (!activeWorkspaceId) {
+        box.innerHTML = '<p class="py-12 text-center text-xs text-slate-400">Escolha um administrador na lista ao lado para responder.</p>';
+        return;
+      }
+      const msgs = allMessages.filter((m) => m.workspace_id === activeWorkspaceId);
+      const adminMsg = msgs.find((m) => m.sender_role === 'admin');
+      title.textContent = `Atendimento · ${adminMsg?.sender_name || 'Administrador'}`;
+      sub.textContent = `Workspace ID: ${activeWorkspaceId}`;
+
+      box.innerHTML = msgs.map((m) => {
+        const isSup = m.sender_role === 'support';
+        return `
+          <div class="flex ${isSup ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${isSup ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-900'}">
+              <div class="mb-0.5 flex items-center justify-between gap-3 text-[10px] font-bold ${isSup ? 'text-indigo-200' : 'text-slate-500'}">
+                <span>${isSup ? '🛠️ Suporte' : (m.sender_name || 'Administrador')}</span>
+                <span>${formatTime(m.created_at)}</span>
+              </div>
+              <p class="whitespace-pre-wrap break-words">${m.text || ''}</p>
+              ${isSup ? `<p class="mt-1 text-right text-[10px] font-bold ${m.read_by_admin ? 'text-emerald-200' : 'text-indigo-200/80'}">${m.read_by_admin ? '✓✓ Lido pelo admin' : '✓ Enviado'}</p>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    document.getElementById('form-reply').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!activeWorkspaceId || !currentProfile) return;
+      const inp = document.getElementById('reply-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      const { error } = await sb.from('support_messages').insert({
+        workspace_id: activeWorkspaceId,
+        sender_id: currentProfile.id,
+        sender_role: 'support',
+        sender_name: currentProfile.nome || 'Suporte',
+        text,
+        read_by_admin: false,
+        read_by_support: true
+      });
+      if (error) {
+        showToast('Erro ao enviar: ' + error.message);
+        return;
+      }
+      await loadMessages();
+      showToast('✓ Resposta enviada');
+    });
+
+    function subscribeRealtime() {
+      if (realtimeCh) sb.removeChannel(realtimeCh);
+      realtimeCh = sb.channel('support-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'support_messages' }, (payload) => {
+          loadMessages();
+          if (payload?.eventType === 'INSERT' && payload?.new?.sender_role === 'admin') {
+            showToast('🔔 Nova mensagem de ' + (payload.new.sender_name || 'Administrador'));
+          }
+        })
+        .subscribe();
+    }
+
+    function enterSupportShell(profile) {
+      currentProfile = profile;
+      document.getElementById('support-user-label').textContent = `Logado como: ${profile.nome || profile.email} (sem acesso financeiro)`;
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('support-shell').classList.remove('hidden');
+      document.getElementById('support-shell').classList.add('flex');
+      loadMessages();
+      subscribeRealtime();
+    }
+
+    document.getElementById('form-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('login-error');
+      errEl.textContent = '';
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        errEl.textContent = 'E-mail ou senha inválidos.';
+        return;
+      }
+      const { data: profile } = await sb.from('profiles').select('*').eq('id', data.user.id).maybeSingle();
+      if (!profile || profile.role !== 'support') {
+        await sb.auth.signOut();
+        errEl.textContent = 'Esta conta não tem permissão de suporte (role = support).';
+        return;
+      }
+      enterSupportShell(profile);
+    });
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await sb.auth.signOut();
+      if (realtimeCh) sb.removeChannel(realtimeCh);
+      window.location.href = 'index.html';
+    });
+
+    (async function init() {
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) return;
+      const { data: profile } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      if (profile && profile.role === 'support') {
+        enterSupportShell(profile);
+      }
+    })();
+  </script>
+</body>
+</html>
