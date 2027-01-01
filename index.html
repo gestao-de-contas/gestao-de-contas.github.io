@@ -1711,6 +1711,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     function selectChatPeer(peerId) {
       activeChatPeer = peerId;
       renderChatContacts();
+      markVisibleMessagesAsRead(true);
       renderChatMessages();
     }
 
@@ -1757,7 +1758,12 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       renderChatContacts();
       markVisibleMessagesAsRead(false);
       renderChatMessages();
-      localStorage.setItem('read_msg_count_2027', String(getMyVisibleMessages().length));
+      // Força esconder o badge assim que abrir o chat
+      const chatBadge = document.getElementById('chat-badge');
+      if (chatBadge && getUnreadMessagesCount() === 0) {
+        chatBadge.textContent = '0';
+        chatBadge.classList.add('hidden');
+      }
       markVisibleMessagesAsRead(true);
       updateBadges();
       modal.classList.remove('hidden');
@@ -1836,13 +1842,17 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     function getReadMsgCount() { return Number(localStorage.getItem('read_msg_count_2027') || 0); }
 
     function getUnreadMessagesCount() {
-      const myRole = currentProfile?.role || '';
+      const myRole = String(currentProfile?.role || '').toLowerCase();
       if (!myRole) return 0;
+      const myName = String(currentProfile?.nome || '').trim().toLowerCase();
       return (state.messages || []).filter((m) => {
-        if (Array.isArray(m.deletedBy) && m.deletedBy.includes(myRole)) return false;
-        const isFromOther = m.senderRole ? m.senderRole !== myRole : String(m.sender || '').toLowerCase() !== myRole;
-        if (!isFromOther) return false;
-        const readBy = Array.isArray(m.readBy) ? m.readBy : [];
+        if (!m || (!m.text && !m.attachment)) return false;
+        if (Array.isArray(m.deletedBy) && m.deletedBy.map((r) => String(r).toLowerCase()).includes(myRole)) return false;
+        const sRole = String(m.senderRole || '').toLowerCase();
+        const sName = String(m.sender || '').trim().toLowerCase();
+        const isFromMe = (sRole && sRole === myRole) || (myName && sName === myName) || sName === myRole;
+        if (isFromMe) return false;
+        const readBy = Array.isArray(m.readBy) ? m.readBy.map((r) => String(r).toLowerCase()) : [];
         return !readBy.includes(myRole);
       }).length;
     }
@@ -2630,15 +2640,22 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     });
 
     async function markVisibleMessagesAsRead(persistRemote = true) {
-      const myRole = currentProfile?.role || '';
+      const myRole = String(currentProfile?.role || '').toLowerCase();
       if (!myRole) return false;
+      const myName = String(currentProfile?.nome || '').trim().toLowerCase();
       let changed = false;
+      // Marca TODAS as mensagens recebidas na conversa atual (e mensagens órfãs/invisíveis de outros usuários que não foram excluídas)
       const visibleIds = new Set(getMyVisibleMessages().map((m) => String(m.id)));
       state.messages = (state.messages || []).map((m) => {
-        if (!visibleIds.has(String(m.id))) return m;
-        const isFromOther = m.senderRole ? m.senderRole !== myRole : String(m.sender || '').toLowerCase() !== myRole;
-        if (!isFromOther) return m;
-        const readBy = Array.isArray(m.readBy) ? [...m.readBy] : [];
+        if (!m) return m;
+        const inVisible = visibleIds.has(String(m.id));
+        const isOrphan = !m.text && !m.attachment;
+        if (!inVisible && !isOrphan) return m;
+        const sRole = String(m.senderRole || '').toLowerCase();
+        const sName = String(m.sender || '').trim().toLowerCase();
+        const isFromMe = (sRole && sRole === myRole) || (myName && sName === myName) || sName === myRole;
+        if (isFromMe) return m;
+        const readBy = Array.isArray(m.readBy) ? m.readBy.map((r) => String(r).toLowerCase()) : [];
         if (!readBy.includes(myRole)) {
           readBy.push(myRole);
           changed = true;
@@ -2646,12 +2663,18 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         }
         return m;
       });
+
+      // Zera também o contador de notificações do sino quando o usuário entra no chat e vê as mensagens
+      localStorage.setItem('read_notif_count_2027', String(getMyVisibleNotifications().length));
+      localStorage.setItem('read_msg_count_2027', '0');
+
       if (changed) {
         saveState();
         if (persistRemote) {
           await saveSharedState(true);
         }
       }
+      updateBadges();
       return changed;
     }
 
