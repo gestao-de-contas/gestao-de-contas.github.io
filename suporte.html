@@ -115,6 +115,7 @@
             </div>
             <div id="thread-actions" class="hidden shrink-0 items-center gap-1.5">
               <button type="button" onclick="copyActiveWorkspaceId()" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100">📋 Copiar ID</button>
+              <button type="button" onclick="deleteActiveThread()" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100">🗑️ Apagar conversa</button>
               <button id="btn-toggle-resolved" type="button" onclick="toggleResolved()" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700">✓ Marcar Resolvido</button>
             </div>
           </div>
@@ -196,6 +197,31 @@
       } catch {
         prompt('ID do administrador:', activeWorkspaceId);
       }
+    }
+
+    async function deleteActiveThread() {
+      if (!activeWorkspaceId) return;
+      if (!confirm('Apagar toda esta conversa com o administrador?')) return;
+      const wsId = activeWorkspaceId;
+      const { error } = await sb.from('support_messages').delete().eq('workspace_id', wsId);
+      if (error) {
+        showToast('Erro ao apagar conversa: ' + error.message);
+        return;
+      }
+      allMessages = allMessages.filter((m) => m.workspace_id !== wsId);
+      delete resolvedMap[wsId];
+      localStorage.setItem('support_resolved_map', JSON.stringify(resolvedMap));
+      activeWorkspaceId = null;
+      document.getElementById('reply-input').disabled = true;
+      document.getElementById('reply-btn').disabled = true;
+      const act = document.getElementById('thread-actions');
+      act.classList.add('hidden');
+      act.classList.remove('flex');
+      document.getElementById('active-thread-title').textContent = 'Selecione uma conversa';
+      document.getElementById('active-thread-sub').textContent = 'As respostas chegam em tempo real no chat do administrador.';
+      renderThreads();
+      renderChat();
+      showToast('✓ Conversa apagada');
     }
 
     function toggleResolved() {

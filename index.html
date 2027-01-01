@@ -2141,16 +2141,20 @@
 
     async function markSupportRead() {
       if (!isAdmin() || !currentProfile) return;
+      const wsId = currentProfile.workspace_id || currentProfile.id;
       const unreadIds = supportMessages
         .filter((m) => m.sender_role === 'support' && !m.read_by_admin)
         .map((m) => m.id);
-      if (!unreadIds.length) return;
-      await sb.from('support_messages').update({ read_by_admin: true }).in('id', unreadIds);
       for (const m of supportMessages) {
-        if (unreadIds.includes(m.id)) m.read_by_admin = true;
+        if (m.sender_role === 'support') m.read_by_admin = true;
       }
       updateBadges();
       renderChatContacts();
+      if (unreadIds.length) {
+        await sb.from('support_messages').update({ read_by_admin: true }).in('id', unreadIds);
+      } else {
+        await sb.from('support_messages').update({ read_by_admin: true }).eq('workspace_id', wsId).eq('sender_role', 'support').eq('read_by_admin', false);
+      }
     }
 
     function subscribeSupportRealtime() {
@@ -2246,6 +2250,9 @@
         document.getElementById('chat-item-label').classList.add('hidden');
       }
       renderChatContacts();
+      if (isAdmin() && activeChatPeer === SUPPORT_PEER_ID) {
+        await markSupportRead();
+      }
       markVisibleMessagesAsRead(false);
       renderChatMessages();
       // Força esconder o badge assim que abrir o chat
@@ -2274,6 +2281,25 @@
     }
 
     async function clearCurrentChatThread() {
+      if (isAdmin() && activeChatPeer === SUPPORT_PEER_ID) {
+        if (!supportMessages.length) {
+          showToast('Nenhuma mensagem com o suporte para apagar.');
+          return;
+        }
+        if (!confirm('Apagar toda a conversa com o suporte?')) return;
+        const wsId = currentProfile.workspace_id || currentProfile.id;
+        const { error } = await sb.from('support_messages').delete().eq('workspace_id', wsId);
+        if (error) {
+          showToast('Erro ao apagar conversa do suporte: ' + error.message);
+          return;
+        }
+        supportMessages = [];
+        updateBadges();
+        renderChatContacts();
+        renderChatMessages();
+        showToast('✓ Conversa com o suporte apagada');
+        return;
+      }
       const visible = getMyVisibleMessages();
       if (!visible.length) return;
       if (!confirm('Apagar esta conversa apenas para você?')) return;
