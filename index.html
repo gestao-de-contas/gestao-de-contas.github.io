@@ -1983,11 +1983,12 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       state.messages = [...(state.messages || []), {
         id: 'msg-' + Date.now(),
         thread: myThread,
-        senderRole: currentProfile?.role || '',
+        senderRole: String(currentProfile?.role || '').toLowerCase(),
         sender,
         kind,
         itemRef: `${it.desc} (${brl(it.valor)})`,
         text: msgText,
+        readBy: [String(currentProfile?.role || '').toLowerCase()],
         createdAt: new Date().toISOString()
       }];
       const notifTarget = isAdmin() ? myThread : 'admin';
@@ -2690,13 +2691,13 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       state.messages = [...(state.messages || []), {
         id: 'msg-' + Date.now(),
         thread: myThread,
-        senderRole: currentProfile?.role || '',
+        senderRole: String(currentProfile?.role || '').toLowerCase(),
         sender,
         kind,
         itemRef,
         text: text || (att ? `Enviou anexo: ${att.name}` : ''),
         attachment: att,
-        readBy: [currentProfile?.role || ''],
+        readBy: [String(currentProfile?.role || '').toLowerCase()],
         createdAt: new Date().toISOString()
       }];
       const notifTarget = isAdmin() ? myThread : 'admin';
