@@ -214,6 +214,7 @@
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
+          <button id="btn-help" type="button" onclick="openHelpModal()" title="Ajuda e Guia do Site" class="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-white/15 text-xs font-extrabold text-white backdrop-blur hover:bg-white/25 active:scale-95">?</button>
           <button id="btn-reset" type="button" class="admin-only flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white backdrop-blur hover:bg-white/20 active:scale-95">
             <span>Restaurar</span>
           </button>
@@ -646,6 +647,44 @@
     </div>
   </div>
 
+  <!-- Modal Ajuda / Guia do Site -->
+  <div id="modal-help" class="modal-backdrop fixed inset-0 z-[85] hidden items-end justify-center sm:items-center">
+    <div class="flex max-h-[88vh] w-full max-w-md flex-col rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+      <div class="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">❓ Como usar o site</h2>
+          <p class="text-xs text-slate-500">Guia rápido de tudo que você pode fazer</p>
+        </div>
+        <button type="button" onclick="closeHelpModal()" class="rounded-full bg-slate-100 p-1.5 text-slate-500 hover:bg-slate-200">✕</button>
+      </div>
+      <div class="flex-1 space-y-2.5 overflow-y-auto pr-1 text-xs">
+        <div class="rounded-2xl border border-violet-100 bg-violet-50/70 p-3">
+          <p class="font-extrabold text-violet-900">1. Cadastrar contas e receitas (+ Novo)</p>
+          <p class="mt-1 text-slate-700">Toque no botão roxo <b>+ Novo</b> no canto inferior direito. Escolha se é <b>Meus Meses</b> ou uma <b>Pessoa</b>, defina valor, banco/categoria e parcela (ex: <code>1/10</code> para gerar os próximos meses automaticamente).</p>
+        </div>
+        <div class="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3">
+          <p class="font-extrabold text-emerald-900">2. Marcar como Pago, Pendente ou Atrasado</p>
+          <p class="mt-1 text-slate-700">Toque na caixinha ao lado da conta ou use o seletor de status. <b>Verde</b> = Pago, <b>Amarelo</b> = Pendente e <b>Vermelho</b> = Atrasado. O saldo em conta atualiza na hora.</p>
+        </div>
+        <div class="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3">
+          <p class="font-extrabold text-indigo-900">3. Adicionar pessoas e convidar com login próprio</p>
+          <p class="mt-1 text-slate-700">Vá em <b>Ajustes → Pessoas / Usuários</b>. Você pode adicionar uma pessoa manualmente ou clicar em <b>+ Gerar Código</b> para enviar um link de convite. Quem entrar com o código vê apenas as próprias contas.</p>
+        </div>
+        <div class="rounded-2xl border border-amber-100 bg-amber-50/70 p-3">
+          <p class="font-extrabold text-amber-900">4. Configurar seu WhatsApp e Bancos</p>
+          <p class="mt-1 text-slate-700">Em <b>Ajustes</b>, preencha o seu número de WhatsApp (DDI + DDD + número) para receber dúvidas ou alertas de erro. Logo abaixo, adicione ou apague <b>Bancos / Categorias</b> como preferir.</p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+          <p class="font-extrabold text-slate-900">5. Chat privado, Empréstimos e Gráficos</p>
+          <p class="mt-1 text-slate-700">Use o botão azul <b>Chat</b> para conversar de forma privada (com foto e anexo). Na aba <b>Contas</b>, toque em <b>Empréstimos</b> para anotar saldos com comprovante ou em <b>Gráfico</b> para ver o resumo do mês e do ano.</p>
+        </div>
+      </div>
+      <div class="mt-3 border-t border-slate-100 pt-3">
+        <button type="button" onclick="closeHelpModal()" class="w-full rounded-xl bg-violet-600 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-violet-700">Entendi!</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="pointer-events-none fixed left-1/2 top-16 z-50 hidden -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-lg"></div>
 
   <script>
@@ -691,19 +730,9 @@
     }
     const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
     const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-    const DEFAULT_CATEGORIES = ['INTER', 'SANTANDER EMPRÉSTIMOS', 'SANTANDER CARTÃO', 'PAN', 'MERCADO PAGO', 'CAIXA', 'PICPAY', 'Empréstimo Moto', 'Din Din', 'Celular', 'Salário / Extra', 'Outros'];
+    const DEFAULT_CATEGORIES = ['Banco Exemplo (Demo)', 'Outros'];
     const BANK_BADGES = {
-      'INTER': 'bg-orange-100 text-orange-700',
-      'SANTANDER EMPRÉSTIMOS': 'bg-rose-100 text-rose-700',
-      'SANTANDER CARTÃO': 'bg-rose-100 text-rose-700',
-      'PAN': 'bg-blue-100 text-blue-700',
-      'MERCADO PAGO': 'bg-sky-100 text-sky-700',
-      'CAIXA': 'bg-indigo-100 text-indigo-800',
-      'PICPAY': 'bg-emerald-100 text-emerald-700',
-      'Empréstimo Moto': 'bg-blue-100 text-blue-700',
-      'Din Din': 'bg-amber-100 text-amber-800',
-      'Celular': 'bg-violet-100 text-violet-700',
-      'Salário / Extra': 'bg-emerald-100 text-emerald-700',
+      'Banco Exemplo (Demo)': 'bg-violet-100 text-violet-700',
       'Outros': 'bg-slate-100 text-slate-700'
     };
     const PERSON_STYLES = {
@@ -1181,6 +1210,29 @@
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       showToast('✓ Conta apagada');
+    }
+
+    function openHelpModal() {
+      const m = document.getElementById('modal-help');
+      if (!m) return;
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeHelpModal() {
+      const m = document.getElementById('modal-help');
+      if (!m) return;
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    async function deleteCategoryFromAjustes(catName) {
+      if (!isAdmin()) return;
+      state.categories = (state.categories || []).filter((c) => c !== catName);
+      if (!state.categories.length) state.categories = ['Outros'];
+      saveState();
+      await saveSharedState();
+      render();
+      showToast('✓ Categoria removida');
     }
 
     async function addCategoryFromAjustes() {
@@ -1873,7 +1925,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
               <input id="new-cat-input" type="text" placeholder="Novo banco ou categoria..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500" />
               <button type="button" onclick="addCategoryFromAjustes()" class="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800">Adicionar</button>
             </div>
-            <div class="mt-3 flex flex-wrap gap-2">${state.categories.map((c) => `<span class="rounded-full px-3 py-1 text-xs font-bold ${BANK_BADGES[c] || 'bg-slate-100 text-slate-700'}">${c}</span>`).join('')}</div>
+            <div class="mt-3 flex flex-wrap gap-2">${state.categories.map((c) => `<span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${BANK_BADGES[c] || 'bg-slate-100 text-slate-700'}">${c}<button type="button" onclick="deleteCategoryFromAjustes('${c.replace(/'/g, "\'")}')" title="Remover categoria" class="ml-0.5 text-[10px] opacity-60 hover:opacity-100">✕</button></span>`).join('')}</div>
           </div>
         </section>
       `;
