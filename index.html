@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.4</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.5</p>
     </div>
   </div>
 
@@ -721,7 +721,7 @@
       }
     }
 
-    const APP_VERSION = 'v4.4';
+    const APP_VERSION = 'v4.5';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -1061,14 +1061,25 @@
           if (!isRemoteSyncing) syncFromSupabase();
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'app_shared_state', filter: `workspace_id=eq.${wsId}` }, () => {
-          const prevNotifId = (state.notifications || [])[0]?.id;
-          const prevMsgCount = (state.messages || []).length;
+          const prevVisibleIds = new Set(getMyVisibleNotifications().map((n) => String(n.id)));
+          const seenToastIds = getSeenToastNotifIds();
           loadSharedState().then(() => {
             const myNotifs = getMyVisibleNotifications();
-            const newTop = myNotifs[0];
-            if (newTop && newTop.id !== prevNotifId && newTop.actorRole !== (currentProfile?.role || '')) {
-              triggerBrowserNotification(newTop.title, newTop.body);
-              showToast('🔔 ' + newTop.title);
+            const myRole = currentProfile?.role || '';
+            const trulyNew = myNotifs.filter((n) => {
+              const idStr = String(n.id);
+              if (prevVisibleIds.has(idStr)) return false;
+              if (seenToastIds.has(idStr)) return false;
+              if (n.actorRole && n.actorRole === myRole) return false;
+              if (!n.title && !n.body) return false;
+              return true;
+            });
+            if (trulyNew.length > 0) {
+              const top = trulyNew[0];
+              for (const n of trulyNew) seenToastIds.add(String(n.id));
+              setSeenToastNotifIds(seenToastIds);
+              triggerBrowserNotification(top.title, top.body);
+              showToast('🔔 ' + top.title);
             }
             const chatModal = document.getElementById('modal-chat');
             if (chatModal && !chatModal.classList.contains('hidden')) {
@@ -2025,11 +2036,28 @@
     }
 
 
+    function getSeenToastNotifIds() {
+      try {
+        const raw = JSON.parse(sessionStorage.getItem(getRoleKey('seen_toast_notifs_2027')) || '[]');
+        return new Set(Array.isArray(raw) ? raw.map(String) : []);
+      } catch {
+        return new Set();
+      }
+    }
+    function setSeenToastNotifIds(ids) {
+      try {
+        sessionStorage.setItem(getRoleKey('seen_toast_notifs_2027'), JSON.stringify([...new Set(Array.from(ids).map(String))].slice(-200)));
+      } catch {}
+    }
+
     function pushNotification(title, body, kind = 'info', targetRole = null) {
+      const cleanTitle = String(title || '').trim();
+      const cleanBody = String(body || '').trim();
+      if (!cleanTitle && !cleanBody) return;
       const entry = {
         id: 'n-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        title,
-        body,
+        title: cleanTitle,
+        body: cleanBody,
         kind,
         targetRole: targetRole || null,
         deletedBy: [],
@@ -2037,6 +2065,9 @@
         actor: currentProfile?.nome || currentProfile?.role || 'Sistema',
         actorRole: currentProfile?.role || ''
       };
+      const seenToastIds = getSeenToastNotifIds();
+      seenToastIds.add(String(entry.id));
+      setSeenToastNotifIds(seenToastIds);
       state.notifications = [entry, ...(state.notifications || [])].slice(0, 80);
       saveState();
       renderNotificationsBanner();
@@ -3127,6 +3158,9 @@
         saveState();
         await saveSharedState(true);
       }
+      const initialSeen = getSeenToastNotifIds();
+      for (const n of (state.notifications || [])) initialSeen.add(String(n.id));
+      setSeenToastNotifIds(initialSeen);
       render();
       startPresenceChannel();
       await syncFromSupabase();
