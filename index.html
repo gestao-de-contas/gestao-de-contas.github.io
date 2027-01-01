@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.7</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v5.2</p>
     </div>
   </div>
 
@@ -577,22 +577,28 @@
   <div id="modal-chat" class="modal-backdrop fixed inset-0 z-50 hidden items-end justify-center sm:items-center">
     <div class="flex h-[90vh] w-full max-w-2xl flex-col rounded-t-3xl bg-white p-5 shadow-2xl sm:h-[85vh] sm:rounded-3xl">
       <div class="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
-        <div class="min-w-0">
-          <h2 id="chat-modal-title" class="truncate text-lg font-extrabold text-slate-900">💬 Chat Privado</h2>
-          <div id="chat-online-bar" class="mt-1 flex flex-wrap items-center gap-1.5 text-xs"></div>
+        <div class="flex min-w-0 items-center gap-2">
+          <button id="chat-back-btn" type="button" onclick="backToChatList()" class="hidden shrink-0 items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200">← Voltar</button>
+          <div class="min-w-0">
+            <h2 id="chat-modal-title" class="truncate text-lg font-extrabold text-slate-900">💬 Chat Privado</h2>
+            <div id="chat-online-bar" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs"></div>
+          </div>
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
-          <button type="button" onclick="clearCurrentChatThread()" title="Apagar toda esta conversa" class="rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">🗑️ Limpar</button>
+          <button id="chat-clear-btn" type="button" onclick="clearCurrentChatThread()" title="Apagar toda esta conversa" class="rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">🗑️ Limpar</button>
           <button type="button" onclick="stopChatPolling(); document.getElementById('modal-chat').classList.add('hidden'); document.getElementById('modal-chat').classList.remove('flex');" class="rounded-full bg-slate-100 p-2 text-slate-500 hover:bg-slate-200">✕</button>
         </div>
       </div>
 
-      <!-- Abas de Contatos (visível apenas para Admin) -->
-      <div id="chat-contacts-bar" class="mb-3 hidden gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
+      <!-- Tela 1: Lista de Pessoas (Admin) -->
+      <div id="chat-list-view" class="mb-2 hidden flex-1 flex-col gap-2 overflow-y-auto pr-1"></div>
 
-      <p id="chat-item-label" class="mb-2 hidden rounded-xl bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800"></p>
-      <input type="hidden" id="chat-item-ref" />
-      <div id="chat-messages" class="mb-3 flex-1 space-y-3 overflow-y-auto rounded-2xl bg-slate-50/70 p-3 pr-2"></div>
+      <!-- Tela 2: Conversa Individual -->
+      <div id="chat-thread-view" class="flex min-h-0 flex-1 flex-col">
+        <p id="chat-item-label" class="mb-2 hidden rounded-xl bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800"></p>
+        <input type="hidden" id="chat-item-ref" />
+        <div id="chat-messages" class="mb-3 flex-1 space-y-3 overflow-y-auto rounded-2xl bg-slate-50/70 p-3 pr-2"></div>
+      </div>
 
       <!-- Prévia de anexo -->
       <div id="chat-attachment-preview" class="mb-2 hidden items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs">
@@ -723,7 +729,7 @@
       }
     }
 
-    const APP_VERSION = 'v4.7';
+    const APP_VERSION = 'v5.2';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -998,6 +1004,15 @@
           ? sb.from('transactions').update(payload).eq('id', item.id).select().single()
           : sb.from('transactions').insert(payload).select().single();
         let { data, error } = await query;
+        if (error && String(error.message || '').includes('workspace_id')) {
+          const noWsPayload = { ...payload };
+          delete noWsPayload.workspace_id;
+          const fbWs = isUuid(item.id)
+            ? sb.from('transactions').update(noWsPayload).eq('id', item.id).select().single()
+            : sb.from('transactions').insert(noWsPayload).select().single();
+          const fbRes = await fbWs;
+          if (!fbRes.error) { data = fbRes.data; error = null; }
+        }
         if (error && String(error.message || '').includes('transactions_status_check') && payload.status === 'late') {
           const fallbackPayload = { ...payload, status: 'pending' };
           const fbQuery = isUuid(item.id)
@@ -2231,8 +2246,44 @@
       return all.filter((m) => m.thread === myRole || (!m.thread && String(m.sender || '').toLowerCase() === myRole));
     }
 
+    let chatViewMode = 'list'; // 'list' | 'thread'
+
+    function backToChatList() {
+      chatViewMode = 'list';
+      updateChatViewLayout();
+      renderChatContacts();
+    }
+
+    function updateChatViewLayout() {
+      const listView = document.getElementById('chat-list-view');
+      const threadView = document.getElementById('chat-thread-view');
+      const formChat = document.getElementById('form-chat');
+      const backBtn = document.getElementById('chat-back-btn');
+      const clearBtn = document.getElementById('chat-clear-btn');
+      const onlineBar = document.getElementById('chat-online-bar');
+
+      const showList = isAdmin() && chatViewMode === 'list';
+      if (listView) {
+        listView.classList.toggle('hidden', !showList);
+        listView.classList.toggle('flex', showList);
+      }
+      if (threadView) {
+        threadView.classList.toggle('hidden', showList);
+        threadView.classList.toggle('flex', !showList);
+      }
+      if (formChat) formChat.classList.toggle('hidden', showList);
+      if (backBtn) {
+        backBtn.classList.toggle('hidden', !(isAdmin() && !showList));
+        backBtn.classList.toggle('inline-flex', isAdmin() && !showList);
+      }
+      if (clearBtn) clearBtn.classList.toggle('hidden', showList);
+      if (onlineBar) onlineBar.classList.toggle('hidden', showList);
+    }
+
     function selectChatPeer(peerId) {
       activeChatPeer = peerId;
+      chatViewMode = 'thread';
+      updateChatViewLayout();
       renderChatContacts();
       renderHeaderAvatarAndOnline();
       if (peerId === SUPPORT_PEER_ID) {
@@ -2302,36 +2353,75 @@
     }
 
     function renderChatContacts() {
-      const bar = document.getElementById('chat-contacts-bar');
+      const listView = document.getElementById('chat-list-view');
       const title = document.getElementById('chat-modal-title');
-      const sub = document.getElementById('chat-modal-sub');
-      if (!bar) return;
       if (!isAdmin()) {
-        bar.classList.add('hidden');
-        bar.classList.remove('flex');
         if (title) title.textContent = '💬 Chat com Administrador';
-        if (sub) sub.textContent = 'Conversa privada — somente você e o admin veem';
+        updateChatViewLayout();
         return;
       }
-      bar.classList.remove('hidden');
-      bar.classList.add('flex');
       const peers = state.people || [];
-      if (activeChatPeer !== SUPPORT_PEER_ID && !peers.some((p) => p.id === activeChatPeer)) {
-        activeChatPeer = peers[0]?.id || SUPPORT_PEER_ID;
+      if (chatViewMode === 'list') {
+        if (title) title.textContent = '💬 Conversas';
+      } else {
+        const isSupActive = activeChatPeer === SUPPORT_PEER_ID;
+        const activeObj = peers.find((p) => p.id === activeChatPeer);
+        if (title) title.textContent = isSupActive ? '🛠️ Suporte' : `👤 ${activeObj ? activeObj.name : activeChatPeer}`;
       }
-      const isSupActive = activeChatPeer === SUPPORT_PEER_ID;
-      const activeObj = peers.find((p) => p.id === activeChatPeer);
-      if (title) title.textContent = isSupActive ? '🛠️ Suporte' : `💬 Chat · ${activeObj ? activeObj.name : activeChatPeer}`;
-      if (sub) sub.textContent = isSupActive ? 'Canal direto com o suporte — sem acesso às suas contas' : 'Conversa privada — os outros usuários não veem';
+      if (!listView) return;
+
       const supUnread = supportMessages.filter((m) => m.sender_role === 'support' && !m.read_by_admin).length;
-      const supBtn = `<button type="button" onclick="selectChatPeer('${SUPPORT_PEER_ID}')" class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${isSupActive ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25' : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'}"><span>🛠️ Suporte</span>${supUnread > 0 ? `<span class="ml-0.5 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-extrabold text-white">${supUnread}</span>` : ''}</button>`;
-      const peerBtns = peers.map((p) => {
-        const count = getMyVisibleMessages(p.id).length;
-        const active = p.id === activeChatPeer;
+      const lastSupMsg = supportMessages.length ? supportMessages[supportMessages.length - 1].text : 'Canal direto com o suporte';
+      const supCard = `
+        <button type="button" onclick="selectChatPeer('${SUPPORT_PEER_ID}')" class="flex w-full items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-left transition hover:bg-indigo-100/70 active:scale-[0.99]">
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-lg text-white shadow-sm">🛠️</div>
+            <div class="min-w-0">
+              <p class="truncate text-sm font-extrabold text-indigo-950">Suporte Técnico</p>
+              <p class="truncate text-xs text-indigo-700/80">${lastSupMsg || ''}</p>
+            </div>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            ${supUnread > 0 ? `<span class="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-extrabold text-white">${supUnread}</span>` : ''}
+            <span class="text-slate-400">›</span>
+          </div>
+        </button>
+      `;
+
+      const myRoleLower = String(currentProfile?.role || '').toLowerCase();
+      const peerCards = peers.map((p) => {
+        const msgs = getMyVisibleMessages(p.id);
+        const lastMsg = msgs.length ? (msgs[msgs.length - 1].text || (msgs[msgs.length - 1].attachment ? '📎 Anexo' : '')) : 'Toque para iniciar uma conversa';
+        const unread = msgs.filter((m) => {
+          const sRole = String(m.senderRole || '').toLowerCase();
+          if (sRole === myRoleLower) return false;
+          const readBy = Array.isArray(m.readBy) ? m.readBy.map((r) => String(r).toLowerCase()) : [];
+          return !readBy.includes(myRoleLower);
+        }).length;
         const isOn = onlineRoles.has(p.id);
-        return `<button type="button" onclick="selectChatPeer('${p.id}')" class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${active ? 'bg-violet-600 text-white shadow-md shadow-violet-600/25' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"><span class="h-2.5 w-2.5 rounded-full ${isOn ? 'bg-emerald-400 ring-2 ring-emerald-200/70' : 'bg-slate-400'}" title="${isOn ? 'Online' : 'Offline'}"></span><span>${p.name}</span><span class="ml-0.5 rounded-full ${active ? 'bg-white/25 text-white' : 'bg-white text-slate-600'} px-2 py-0.5 text-[11px]">${count}</span></button>`;
+        const initials = String(p.name || 'P').split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase();
+        return `
+          <button type="button" onclick="selectChatPeer('${p.id}')" class="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition hover:border-violet-300 hover:bg-violet-50/40 active:scale-[0.99]">
+            <div class="flex min-w-0 items-center gap-3">
+              <div class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-xs font-extrabold text-white shadow-sm">
+                <span>${initials}</span>
+                <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white ${isOn ? 'bg-emerald-400' : 'bg-slate-400'}"></span>
+              </div>
+              <div class="min-w-0">
+                <p class="truncate text-sm font-extrabold text-slate-900">${p.name}</p>
+                <p class="truncate text-xs text-slate-500">${lastMsg}</p>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              ${unread > 0 ? `<span class="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-extrabold text-white">${unread}</span>` : `<span class="text-[11px] font-semibold text-slate-400">${msgs.length}</span>`}
+              <span class="text-slate-400">›</span>
+            </div>
+          </button>
+        `;
       }).join('');
-      bar.innerHTML = supBtn + peerBtns;
+
+      listView.innerHTML = supCard + (peerCards || '<p class="py-8 text-center text-xs font-medium text-slate-400">Nenhuma pessoa cadastrada ainda.</p>');
+      updateChatViewLayout();
     }
 
     let chatPollTimer = null;
@@ -2365,6 +2455,11 @@
       if (isAdmin()) await loadSupportMessages();
       if (isAdmin() && prefillItem && prefillItem.personId && prefillItem.personId !== 'admin') {
         activeChatPeer = prefillItem.personId;
+        chatViewMode = 'thread';
+      } else if (isAdmin()) {
+        chatViewMode = 'list';
+      } else {
+        chatViewMode = 'thread';
       }
       if (prefillItem) {
         document.getElementById('chat-item-ref').value = `${prefillItem.desc} (${brl(prefillItem.valor)})`;
