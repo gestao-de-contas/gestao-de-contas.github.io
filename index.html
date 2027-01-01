@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.1</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.2</p>
     </div>
   </div>
 
@@ -583,7 +583,7 @@
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
           <button type="button" onclick="clearCurrentChatThread()" title="Apagar toda esta conversa" class="rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">🗑️ Limpar</button>
-          <button type="button" onclick="document.getElementById('modal-chat').classList.add('hidden'); document.getElementById('modal-chat').classList.remove('flex');" class="rounded-full bg-slate-100 p-2 text-slate-500 hover:bg-slate-200">✕</button>
+          <button type="button" onclick="stopChatPolling(); document.getElementById('modal-chat').classList.add('hidden'); document.getElementById('modal-chat').classList.remove('flex');" class="rounded-full bg-slate-100 p-2 text-slate-500 hover:bg-slate-200">✕</button>
         </div>
       </div>
 
@@ -721,7 +721,7 @@
       }
     }
 
-    const APP_VERSION = 'v4.1';
+    const APP_VERSION = 'v4.2';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -900,6 +900,31 @@
     async function saveSharedState(force = false) {
       if ((!isAdmin() && !force) || isLoadingSharedState) return;
       const wsId = currentProfile.workspace_id || currentProfile.id;
+      // Busca as mensagens mais recentes do banco para fazer merge sem sobrescrever mensagens alheias
+      let mergedMessages = state.messages || [];
+      try {
+        const { data: latestRow } = await sb.from('app_shared_state').select('data').eq('workspace_id', wsId).maybeSingle();
+        if (latestRow?.data?.messages && Array.isArray(latestRow.data.messages)) {
+          const map = new Map();
+          for (const m of latestRow.data.messages) {
+            if (m && m.id) map.set(String(m.id), m);
+          }
+          for (const m of (state.messages || [])) {
+            if (m && m.id) {
+              const prev = map.get(String(m.id));
+              if (prev) {
+                const deletedBy = Array.from(new Set([...(prev.deletedBy || []), ...(m.deletedBy || [])]));
+                const readBy = Array.from(new Set([...(prev.readBy || []), ...(m.readBy || [])]));
+                map.set(String(m.id), { ...prev, ...m, deletedBy, readBy });
+              } else {
+                map.set(String(m.id), m);
+              }
+            }
+          }
+          mergedMessages = Array.from(map.values()).sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+          state.messages = mergedMessages;
+        }
+      } catch {}
       const payload = {
         workspace_id: wsId,
         data: {
@@ -907,14 +932,17 @@
           people: state.people || [],
           personLoans: state.personLoans || [],
           notifications: (state.notifications || []).slice(-60),
-          messages: (state.messages || []).slice(-120),
+          messages: mergedMessages.slice(-120),
           whatsappNumber: state.whatsappNumber || '',
           lastSeenByRole: state.lastSeenByRole || {}
         },
         updated_at: new Date().toISOString()
       };
       let { error } = await sb.from('app_shared_state').upsert(payload, { onConflict: 'workspace_id' });
-      if (error) setSyncStatus('Erro ao salvar cadastros: ' + error.message, true);
+      if (error) {
+        setSyncStatus('Erro ao salvar cadastros: ' + error.message, true);
+        showToast('Erro ao sincronizar chat: ' + error.message);
+      }
     }
 
     function mapDbRowToLocal(row) {
@@ -2074,9 +2102,34 @@
       }).join('');
     }
 
-    function openChatModal(prefillItem = null) {
+    let chatPollTimer = null;
+    function startChatPolling() {
+      stopChatPolling();
+      chatPollTimer = setInterval(async () => {
+        const chatModal = document.getElementById('modal-chat');
+        if (!chatModal || chatModal.classList.contains('hidden')) {
+          stopChatPolling();
+          return;
+        }
+        await loadSharedState();
+        renderChatContacts();
+        renderChatMessages();
+        updateBadges();
+      }, 5000);
+    }
+    function stopChatPolling() {
+      if (chatPollTimer) {
+        clearInterval(chatPollTimer);
+        chatPollTimer = null;
+      }
+    }
+
+    async function openChatModal(prefillItem = null) {
       const modal = document.getElementById('modal-chat');
       if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      await loadSharedState();
       if (isAdmin() && prefillItem && prefillItem.personId && prefillItem.personId !== 'admin') {
         activeChatPeer = prefillItem.personId;
       }
@@ -2099,8 +2152,7 @@
       }
       markVisibleMessagesAsRead(true);
       updateBadges();
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      startChatPolling();
     }
 
     async function deleteChatMessage(id) {
