@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v5.5</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v5.6</p>
     </div>
   </div>
 
@@ -729,7 +729,7 @@
       }
     }
 
-    const APP_VERSION = 'v5.5';
+    const APP_VERSION = 'v5.6';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -1291,21 +1291,43 @@
       if (!isAdmin()) return;
       const p = (state.people || []).find((x) => x.id === personId);
       if (!p) return;
-      if (!confirm(`Apagar "${p.name}" e todas as contas vinculadas a ela neste espaço?`)) return;
+      if (!confirm(`Apagar "${p.name}", o login dela e todos os dados/contas vinculados a ela?`)) return;
+      const wsId = currentProfile?.workspace_id || currentProfile?.id;
       try {
-        const wsId = currentProfile?.workspace_id || currentProfile?.id;
+        // 1. Procura o perfil/login vinculado a essa pessoa no mesmo workspace
+        let profQuery = sb.from('profiles').select('id').eq('role', personId);
+        if (wsId) profQuery = profQuery.eq('workspace_id', wsId);
+        const { data: profs } = await profQuery;
+        if (Array.isArray(profs) && profs.length > 0) {
+          for (const prof of profs) {
+            // Chama a função RPC do Supabase para apagar o login (auth.users) + perfil
+            const { error: rpcErr } = await sb.rpc('apagar_cliente_completo', {
+              target_user_id: prof.id
+            });
+            if (rpcErr) {
+              console.warn('RPC apagar_cliente_completo falhou:', rpcErr.message);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Erro ao apagar login da pessoa:', err);
+      }
+      try {
+        // 2. Garante que todas as transações da pessoa sejam apagadas
         let q = sb.from('transactions').delete().eq('owner_role', personId);
         if (wsId) q = q.eq('workspace_id', wsId);
         await q;
       } catch {}
+      // 3. Remove dos dados locais/compartilhados (pessoas, contas, empréstimos e mensagens)
       state.people = (state.people || []).filter((x) => x.id !== personId);
       state.personItems = (state.personItems || []).filter((x) => x.personId !== personId);
       state.personLoans = (state.personLoans || []).filter((x) => x.personId !== personId);
+      state.messages = (state.messages || []).filter((m) => m.thread !== personId && m.senderRole !== personId);
       if (state.activePersonId === personId) state.activePersonId = state.people[0]?.id || '';
       saveState();
       await saveSharedState(true);
       render();
-      showToast('✓ Pessoa apagada');
+      showToast('✓ Pessoa, dados e login apagados');
     }
 
     async function deleteMyAccount() {
@@ -3625,7 +3647,28 @@
       if (isAdmin()) {
         await loadSupportMessages();
         subscribeSupportRealtime();
+      } else {
+        // Verifica se a conta do cliente ainda existe no Supabase
+        setInterval(verificarSeContaExiste, 15000);
       }
+    }
+
+    async function verificarSeContaExiste() {
+      if (!currentProfile || isAdmin()) return;
+      try {
+        const { data: { user } } = await sb.auth.getUser();
+        if (!user) {
+          await sb.auth.signOut();
+          window.location.reload();
+          return;
+        }
+        const { data: prof } = await sb.from('profiles').select('id').eq('id', user.id).maybeSingle();
+        if (!prof) {
+          await sb.auth.signOut();
+          alert('Seu cadastro foi removido pelo administrador.');
+          window.location.reload();
+        }
+      } catch {}
     }
 
     
