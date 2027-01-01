@@ -31,6 +31,10 @@
     .chk-btn:active { transform: scale(0.9); }
     .bottom-nav { background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
     .modal-backdrop { background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(4px); }
+    .pwd-wrap { position: relative; display: flex; align-items: center; }
+    .pwd-wrap input { padding-right: 2.6rem !important; }
+    .pwd-eye { position: absolute; right: 0.65rem; display: flex; align-items: center; justify-content: center; color: #64748b; background: transparent; border: 0; cursor: pointer; padding: 0.25rem; border-radius: 0.5rem; }
+    .pwd-eye:hover { color: #4f46e5; background: rgba(99, 102, 241, 0.08); }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden pb-28">
@@ -112,7 +116,7 @@
               Esqueci minha senha
             </button>
           </div>
-          <input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+          <div class="pwd-wrap"><input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('login-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         </div>
         <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-md shadow-violet-600/25 transition hover:from-violet-700 hover:to-indigo-700 active:scale-[0.99]">
           Entrar
@@ -122,6 +126,23 @@
 
       <!-- Form Cadastrar-se -->
       <form id="form-signup" class="hidden space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Como deseja se cadastrar?</label>
+          <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+            <button type="button" id="signup-type-admin" onclick="setSignupAccountType('admin')" class="rounded-lg bg-white py-2 text-[11px] font-bold text-violet-700 shadow-sm transition">
+              👑 Administrador
+            </button>
+            <button type="button" id="signup-type-member" onclick="setSignupAccountType('member')" class="rounded-lg py-2 text-[11px] font-bold text-slate-500 transition hover:text-slate-700">
+              👤 Convidado (Código)
+            </button>
+          </div>
+          <input type="hidden" id="signup-account-type" value="admin" />
+        </div>
+        <div id="wrap-invite-code" class="hidden rounded-xl border border-violet-200 bg-violet-50/70 p-2.5">
+          <label class="mb-1 block text-[11px] font-bold text-violet-800">Código de Convite do Administrador</label>
+          <input id="signup-invite-code" type="text" placeholder="Ex: AB12-CD34" class="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm font-bold uppercase tracking-wider text-slate-900 outline-none focus:border-violet-500" />
+          <p class="mt-1 text-[10px] text-violet-700">Peça esse código ao administrador que quer te adicionar na conta dele.</p>
+        </div>
         <div>
           <label class="mb-1 block text-xs font-semibold text-slate-600">Nome / Apelido</label>
           <input id="signup-name" type="text" required placeholder="Como quer ser chamado" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
@@ -142,7 +163,7 @@
         </div>
         <div>
           <label class="mb-1 block text-xs font-semibold text-slate-600">Crie uma senha</label>
-          <input id="signup-password" type="password" minlength="6" required placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+          <div class="pwd-wrap"><input id="signup-password" type="password" minlength="6" required placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('signup-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         </div>
         <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99]">
           Criar minha conta
@@ -610,11 +631,11 @@
       <form id="form-new-password" class="space-y-3">
         <div>
           <label class="mb-1 block text-xs font-semibold text-slate-600">Nova senha</label>
-          <input id="new-password-input" type="password" minlength="6" required placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+          <div class="pwd-wrap"><input id="new-password-input" type="password" minlength="6" required placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('new-password-input', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         </div>
         <div>
           <label class="mb-1 block text-xs font-semibold text-slate-600">Confirmar nova senha</label>
-          <input id="confirm-password-input" type="password" minlength="6" required placeholder="Repita a senha" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+          <div class="pwd-wrap"><input id="confirm-password-input" type="password" minlength="6" required placeholder="Repita a senha" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('confirm-password-input', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         </div>
         <button type="submit" class="w-full rounded-xl bg-violet-600 py-3 text-sm font-bold text-white shadow-md hover:bg-violet-700">
           Salvar nova senha
@@ -1816,6 +1837,22 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
             <div class="mb-4 border-b border-slate-100 pb-4">
               <h2 class="text-sm font-extrabold text-slate-900">👥 Pessoas / Usuários do meu espaço</h2>
               <p class="mt-0.5 text-xs text-slate-500">Adicione ou apague pessoas que você gerencia neste painel.</p>
+              <div class="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p class="text-xs font-extrabold text-indigo-950">🔑 Convidar Pessoa (Login Próprio)</p>
+                    <p class="text-[11px] text-indigo-800/80">Gere um código único para a pessoa entrar <b>apenas</b> no seu espaço.</p>
+                  </div>
+                  <button type="button" onclick="generateInviteCode()" class="rounded-xl bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white shadow-sm hover:bg-indigo-700">+ Gerar Código</button>
+                </div>
+                <div id="invite-code-box" class="mt-2 hidden items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2">
+                  <div>
+                    <p class="text-[10px] font-bold uppercase text-slate-400">Código gerado (uso único)</p>
+                    <p id="invite-code-value" class="text-sm font-extrabold tracking-widest text-indigo-700"></p>
+                  </div>
+                  <button type="button" onclick="copyInviteLink()" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800">📋 Copiar Link</button>
+                </div>
+              </div>
               <div class="mt-2.5 flex gap-2">
                 <input id="new-person-input" type="text" placeholder="Nome da nova pessoa..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500" />
                 <button type="button" onclick="addPersonFromAjustes()" class="rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-violet-700">+ Adicionar</button>
@@ -2535,6 +2572,70 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       showToast('Cache limpo e sincronizado');
     });
 
+    function togglePasswordVisibility(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const isPwd = inp.type === 'password';
+      inp.type = isPwd ? 'text' : 'password';
+      if (btn) {
+        btn.innerHTML = isPwd
+          ? '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'
+          : '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+      }
+    }
+
+    function setSignupAccountType(type) {
+      const hidden = document.getElementById('signup-account-type');
+      const wrap = document.getElementById('wrap-invite-code');
+      const bAdmin = document.getElementById('signup-type-admin');
+      const bMember = document.getElementById('signup-type-member');
+      if (hidden) hidden.value = type;
+      if (wrap) wrap.classList.toggle('hidden', type !== 'member');
+      if (type === 'admin') {
+        if (bAdmin) bAdmin.className = 'rounded-lg bg-white py-2 text-[11px] font-bold text-violet-700 shadow-sm transition';
+        if (bMember) bMember.className = 'rounded-lg py-2 text-[11px] font-bold text-slate-500 transition hover:text-slate-700';
+      } else {
+        if (bMember) bMember.className = 'rounded-lg bg-white py-2 text-[11px] font-bold text-violet-700 shadow-sm transition';
+        if (bAdmin) bAdmin.className = 'rounded-lg py-2 text-[11px] font-bold text-slate-500 transition hover:text-slate-700';
+      }
+    }
+
+    let lastGeneratedInviteCode = '';
+    async function generateInviteCode() {
+      if (!isAdmin() || !currentProfile) return;
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const rand = (n) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      const code = `${rand(4)}-${rand(4)}`;
+      const wsId = currentProfile.workspace_id || currentProfile.id;
+      const { error } = await sb.from('invites').insert({
+        code,
+        workspace_id: wsId,
+        created_by: currentProfile.id,
+        used: false
+      });
+      if (error) {
+        showToast('Erro ao gerar código: rode o SQL de invites no Supabase.');
+        return;
+      }
+      lastGeneratedInviteCode = code;
+      const box = document.getElementById('invite-code-box');
+      const val = document.getElementById('invite-code-value');
+      if (val) val.textContent = code;
+      if (box) { box.classList.remove('hidden'); box.classList.add('flex'); }
+      showToast('✓ Código de convite gerado!');
+    }
+
+    async function copyInviteLink() {
+      if (!lastGeneratedInviteCode) return;
+      const url = `${window.location.origin}${window.location.pathname}?convite=${lastGeneratedInviteCode}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('✓ Link copiado! Envie para a pessoa.');
+      } catch {
+        prompt('Copie o link de convite:', url);
+      }
+    }
+
     function switchAuthMode(mode) {
       const fLogin = document.getElementById('form-login');
       const fSignup = document.getElementById('form-signup');
@@ -2608,12 +2709,32 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const phone = document.getElementById('signup-phone').value.replace(/\D/g, '');
       const email = document.getElementById('signup-email').value.trim();
       const password = document.getElementById('signup-password').value;
+      const accountType = document.getElementById('signup-account-type')?.value || 'admin';
+      const inviteCode = (document.getElementById('signup-invite-code')?.value || '').trim().toUpperCase();
+
+      let targetWorkspaceId = null;
+      if (accountType === 'member') {
+        if (!inviteCode) {
+          msgEl.textContent = 'Informe o código de convite do administrador.';
+          return;
+        }
+        const { data: inv, error: invErr } = await sb.from('invites').select('id, workspace_id, used').eq('code', inviteCode).maybeSingle();
+        if (invErr || !inv) {
+          msgEl.textContent = 'Código de convite inválido.';
+          return;
+        }
+        if (inv.used) {
+          msgEl.textContent = 'Este código de convite já foi utilizado.';
+          return;
+        }
+        targetWorkspaceId = inv.workspace_id;
+      }
 
       const { data, error } = await sb.auth.signUp({
         email,
         password,
         options: {
-          data: { nome, username, phone }
+          data: { nome, username, phone, account_type: accountType, invite_code: inviteCode }
         }
       });
       if (error) {
@@ -2622,15 +2743,30 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       }
       if (data?.user) {
         try {
-          await sb.from('profiles').upsert({
-            id: data.user.id,
-            nome,
-            username,
-            phone,
-            email,
-            role: 'admin',
-            workspace_id: data.user.id
-          }, { onConflict: 'id' });
+          if (accountType === 'member' && targetWorkspaceId) {
+            const safeSlug = (username || nome || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
+            const memberRole = `${safeSlug}_${String(data.user.id).slice(0, 4)}`;
+            await sb.from('profiles').upsert({
+              id: data.user.id,
+              nome,
+              username,
+              phone,
+              email,
+              role: memberRole,
+              workspace_id: targetWorkspaceId
+            }, { onConflict: 'id' });
+            await sb.from('invites').update({ used: true, used_by: data.user.id }).eq('code', inviteCode);
+          } else {
+            await sb.from('profiles').upsert({
+              id: data.user.id,
+              nome,
+              username,
+              phone,
+              email,
+              role: 'admin',
+              workspace_id: data.user.id
+            }, { onConflict: 'id' });
+          }
         } catch {}
       }
       msgEl.className = 'min-h-[18px] text-center text-xs font-semibold text-emerald-600';
@@ -3148,6 +3284,14 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     window.addEventListener('DOMContentLoaded', () => {
       scheduleMidnightDateRefresh();
       initDraggableBell();
+      const params = new URLSearchParams(window.location.search);
+      const urlInvite = params.get('convite');
+      if (urlInvite) {
+        switchAuthMode('signup');
+        setSignupAccountType('member');
+        const inp = document.getElementById('signup-invite-code');
+        if (inp) inp.value = urlInvite.trim().toUpperCase();
+      }
       bootAuthenticatedSession();
     });
   </script>
