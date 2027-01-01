@@ -3272,6 +3272,7 @@
       }
 
       let targetWorkspaceId = null;
+      let targetPersonIdFromInvite = null;
       if (accountType === 'member') {
         if (!inviteCode) {
           msgEl.textContent = 'Informe o código de convite do administrador.';
@@ -3291,6 +3292,7 @@
           return;
         }
         targetWorkspaceId = inv.workspace_id;
+        targetPersonIdFromInvite = inv.target_person_id || null;
       }
 
       const { data, error } = await sb.auth.signUp({
@@ -3308,9 +3310,7 @@
         try {
           if (accountType === 'member' && targetWorkspaceId) {
             const safeSlug = (username || nome || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
-            const memberRole = (typeof inv !== 'undefined' && inv && inv.target_person_id)
-              ? inv.target_person_id
-              : `${safeSlug}_${String(data.user.id).slice(0, 4)}`;
+            const memberRole = targetPersonIdFromInvite || `${safeSlug}_${String(data.user.id).slice(0, 4)}`;
             await sb.from('profiles').upsert({
               id: data.user.id,
               nome,
@@ -3374,16 +3374,29 @@
       // Se o usuário acabou de criar conta e ainda não tem linha em profiles, cria automaticamente
       if (!profile) {
         const meta = user.user_metadata || {};
-        const fallbackName = meta.nome || user.email?.split('@')[0] || 'Novo Administrador';
-        const slugBase = String(meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'admin';
+        const fallbackName = meta.nome || user.email?.split('@')[0] || 'Usuário';
+        const slugBase = String(meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
+        let roleToSet = 'admin';
+        let wsToSet = user.id;
+        if (meta.account_type === 'member' && meta.invite_code) {
+          let { data: inv, error: invErr } = await sb.from('invites').select('id, workspace_id, target_person_id').eq('code', String(meta.invite_code).toUpperCase()).maybeSingle();
+          if (invErr && String(invErr.message || '').includes('target_person_id')) {
+            const fb = await sb.from('invites').select('id, workspace_id').eq('code', String(meta.invite_code).toUpperCase()).maybeSingle();
+            inv = fb.data;
+          }
+          if (inv && inv.workspace_id) {
+            wsToSet = inv.workspace_id;
+            roleToSet = inv.target_person_id || `${slugBase}_${String(user.id).slice(0, 4)}`;
+          }
+        }
         const newProfile = {
           id: user.id,
           nome: fallbackName,
           username: meta.username || slugBase,
           phone: meta.phone || '',
           email: user.email || '',
-          role: 'admin',
-          workspace_id: user.id
+          role: roleToSet,
+          workspace_id: wsToSet
         };
         const { data: inserted } = await sb.from('profiles').upsert(newProfile, { onConflict: 'id' }).select().maybeSingle();
         profile = inserted || newProfile;
@@ -3407,18 +3420,26 @@
       document.getElementById('app-shell').classList.remove('hidden');
       applyRoleUI();
       await loadSharedState();
-      // Garante que o novo usuário apareça na lista de pessoas do sistema (para o admin e para o chat)
+      // Vínculo automático: se não for admin, tenta vincular pelo mesmo nome (case-insensitive) caso o ID seja diferente
       if (profile.role !== 'admin' && !state.people.some((p) => p.id === profile.role)) {
-        const colors = ['violet', 'amber', 'indigo', 'emerald'];
-        state.people.push({
-          id: profile.role,
-          name: profile.nome || profile.username || profile.role,
-          color: colors[state.people.length % colors.length],
-          note: 'Contas · 2027+',
-          locked: false
-        });
-        saveState();
-        await saveSharedState(true);
+        const myNameNorm = String(profile.nome || '').trim().toLowerCase();
+        const matchByName = myNameNorm ? state.people.find((p) => String(p.name || '').trim().toLowerCase() === myNameNorm) : null;
+        if (matchByName) {
+          profile.role = matchByName.id;
+          currentProfile = profile;
+          try { await sb.from('profiles').update({ role: matchByName.id }).eq('id', user.id); } catch {}
+        } else {
+          const colors = ['violet', 'amber', 'indigo', 'emerald'];
+          state.people.push({
+            id: profile.role,
+            name: profile.nome || profile.username || profile.role,
+            color: colors[state.people.length % colors.length],
+            note: 'Contas · 2027+',
+            locked: false
+          });
+          saveState();
+          await saveSharedState(true);
+        }
       }
       const initialSeen = getSeenToastNotifIds();
       for (const n of (state.notifications || [])) initialSeen.add(String(n.id));
