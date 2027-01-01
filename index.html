@@ -265,7 +265,7 @@
           <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
           </svg>
-          <span>Meses</span>
+          <span>Gestão</span>
         </button>
         <button data-tab="pessoas" class="nav-btn flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition">
           <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -1446,15 +1446,26 @@
       return list.length ? list : [0];
     }
 
+    function getPersonAutoReceitas(m) {
+      return (state.personItems || []).filter((x) => Number(x.mes) === Number(m)).map((x) => ({
+        ...x,
+        tipo: 'receita',
+        _autoFromPerson: true,
+        personName: ((state.people || []).find((p) => p.id === x.personId) || {}).name || 'Pessoa'
+      }));
+    }
+
     function getMonthTotals(m) {
       const items = state.mesItems.filter((x) => x.mes === m);
-      const recs = items.filter((x) => x.tipo === 'receita');
+      const manualRecs = items.filter((x) => x.tipo === 'receita');
+      const autoRecs = getPersonAutoReceitas(m);
+      const recs = [...manualRecs, ...autoRecs];
       const desps = items.filter((x) => x.tipo === 'despesa');
       const rec = recs.reduce((a, b) => a + Number(b.valor || 0), 0);
       const recPago = recs.filter((x) => normalizeStatus(x.status) === 'pago').reduce((a, b) => a + Number(b.valor || 0), 0);
       const desp = desps.reduce((a, b) => a + Number(b.valor || 0), 0);
       const despPago = desps.filter((x) => normalizeStatus(x.status) === 'pago').reduce((a, b) => a + Number(b.valor || 0), 0);
-      return { rec, recPago, recRest: rec - recPago, desp, despPago, despRest: desp - despPago, saldo: rec - desp };
+      return { rec, recPago, recRest: rec - recPago, desp, despPago, despRest: desp - despPago, saldo: rec - desp, autoRecs };
     }
 
     // Saldo "banco": sobra de cada mês acumula para o próximo e é abatida quando contas são marcadas como Pagas
@@ -1604,53 +1615,111 @@
       const availMonths = getMesesAvailableMonths();
       let acum = 0;
       const monthly = availMonths.map((m) => { const t = getMonthTotals(m); acum += t.saldo; return { m, ...t, acum }; });
-      const totalRec = monthly.reduce((a, b) => a + b.rec, 0);
-      const totalRecPago = monthly.reduce((a, b) => a + b.recPago, 0);
-      const totalDesp = monthly.reduce((a, b) => a + b.desp, 0);
-      const totalDespPago = monthly.reduce((a, b) => a + b.despPago, 0);
+      const curM = state.selectedMonth != null ? Number(state.selectedMonth) : 0;
+      const curData = monthly.find((x) => Number(x.m) === curM) || { m: curM, ...getMonthTotals(curM), acum: 0 };
+      const curRec = curData.rec;
+      const curRecPago = curData.recPago;
+      const curDesp = curData.desp;
+      const curDespPago = curData.despPago;
+      const curSaldo = curRec - curDesp;
+      const maxCurBar = Math.max(1, curRec, curDesp);
+      const hRecCur = curRec > 0 ? Math.max(10, Math.round((curRec / maxCurBar) * 100)) : 4;
+      const hRecPagoCur = curRec > 0 ? Math.round((curRecPago / curRec) * 100) : 0;
+      const hDespCur = curDesp > 0 ? Math.max(10, Math.round((curDesp / maxCurBar) * 100)) : 4;
+      const hDespPagoCur = curDesp > 0 ? Math.round((curDespPago / curDesp) * 100) : 0;
+
       return `
         <section class="space-y-4">
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div class="rounded-3xl border border-emerald-200/70 bg-emerald-50 p-4 shadow-soft">
-              <p class="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Receitas</p>
-              <p class="mt-1 text-2xl font-extrabold text-emerald-800">${brl(totalRec)}</p>
-              <p class="mt-1 text-[11px] font-semibold text-emerald-700/90">Recebido: ${brl(totalRecPago)} · Falta: ${brl(totalRec - totalRecPago)}</p>
+          <div class="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-2.5 shadow-soft">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Resumo do Mês</p>
+              <p class="text-sm font-extrabold text-slate-900">${monthYearLabel(curM)}</p>
             </div>
-            <div class="rounded-3xl border border-rose-200/70 bg-rose-50 p-4 shadow-soft">
-              <p class="text-[11px] font-bold uppercase tracking-wide text-rose-700">Despesas</p>
-              <p class="mt-1 text-2xl font-extrabold text-rose-700">${brl(totalDesp)}</p>
-              <p class="mt-1 text-[11px] font-semibold text-rose-700/90">Pago: ${brl(totalDespPago)} · Falta: ${brl(totalDesp - totalDespPago)}</p>
-            </div>
-            <div class="rounded-3xl border border-violet-200/70 bg-gradient-to-br from-violet-50 to-indigo-50 p-4 shadow-soft">
-              <p class="text-[11px] font-bold uppercase tracking-wide text-violet-700">Saldo Previsto</p>
-              <p class="mt-1 text-2xl font-extrabold text-violet-900">${brl(totalRec - totalDesp)}</p>
-              <p class="mt-1 text-[11px] font-semibold text-violet-700/90">Acumulado: ${brl(acum)}</p>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="selectMonth(Math.max(0, ${curM} - 1))" class="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-700 hover:bg-slate-100">‹</button>
+              <button type="button" onclick="selectMonth(${curM} + 1)" class="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-700 hover:bg-slate-100">›</button>
             </div>
           </div>
-          <!-- Gráfico: Receitas vs Despesas do Administrador -->
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="rounded-3xl border border-emerald-200/70 bg-emerald-50 p-4 shadow-soft">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Receitas do mês</p>
+              <p class="mt-1 text-2xl font-extrabold text-emerald-800">${brl(curRec)}</p>
+              <p class="mt-1 text-[11px] font-semibold text-emerald-700/90">Recebido: ${brl(curRecPago)} · Falta: ${brl(curRec - curRecPago)}</p>
+            </div>
+            <div class="rounded-3xl border border-rose-200/70 bg-rose-50 p-4 shadow-soft">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-rose-700">Despesas do mês</p>
+              <p class="mt-1 text-2xl font-extrabold text-rose-700">${brl(curDesp)}</p>
+              <p class="mt-1 text-[11px] font-semibold text-rose-700/90">Pago: ${brl(curDespPago)} · Falta: ${brl(curDesp - curDespPago)}</p>
+            </div>
+            <div class="rounded-3xl border border-violet-200/70 bg-gradient-to-br from-violet-50 to-indigo-50 p-4 shadow-soft">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-violet-700">Saldo previsto do mês</p>
+              <p class="mt-1 text-2xl font-extrabold ${curSaldo >= 0 ? 'text-violet-900' : 'text-rose-600'}">${brl(curSaldo)}</p>
+              <p class="mt-1 text-[11px] font-semibold text-violet-700/90">Acumulado: ${brl(curData.acum)}</p>
+            </div>
+          </div>
+
+          <!-- Gráfico do Mês Selecionado -->
           <div class="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-soft">
-            <h3 class="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-700">📊 Meu Fluxo Mensal (Receitas x Despesas)</h3>
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">📊 Gráfico do Mês (${monthYearShort(curM)})</h3>
+              <button type="button" onclick="goMonth(${curM})" class="text-[11px] font-bold text-violet-600 hover:underline">Abrir Gestão</button>
+            </div>
+            <div class="grid grid-cols-2 gap-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-100">
+              <div class="flex flex-col items-center gap-2">
+                <div class="flex h-32 w-full max-w-[90px] items-end justify-center rounded-xl bg-white p-2 ring-1 ring-emerald-100">
+                  <div style="height:${hRecCur}%" class="relative w-10 overflow-hidden rounded-t-lg bg-emerald-200">
+                    <div style="height:${hRecPagoCur}%" class="absolute bottom-0 left-0 right-0 bg-emerald-500"></div>
+                  </div>
+                </div>
+                <div class="text-center">
+                  <p class="text-[11px] font-extrabold text-emerald-700">Receitas</p>
+                  <p class="text-xs font-bold text-slate-800">${brl(curRec)}</p>
+                  <p class="text-[10px] font-semibold text-emerald-600">${hRecPagoCur}% recebido</p>
+                </div>
+              </div>
+              <div class="flex flex-col items-center gap-2">
+                <div class="flex h-32 w-full max-w-[90px] items-end justify-center rounded-xl bg-white p-2 ring-1 ring-rose-100">
+                  <div style="height:${hDespCur}%" class="relative w-10 overflow-hidden rounded-t-lg bg-rose-200">
+                    <div style="height:${hDespPagoCur}%" class="absolute bottom-0 left-0 right-0 bg-rose-500"></div>
+                  </div>
+                </div>
+                <div class="text-center">
+                  <p class="text-[11px] font-extrabold text-rose-700">Despesas</p>
+                  <p class="text-xs font-bold text-slate-800">${brl(curDesp)}</p>
+                  <p class="text-[10px] font-semibold text-rose-600">${hDespPagoCur}% pago</p>
+                </div>
+              </div>
+            </div>
+            <div class="mt-2.5 flex flex-wrap items-center justify-center gap-3 text-[10px] font-bold text-slate-500">
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span> Recebido</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-200"></span> A receber</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-rose-500"></span> Pago</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-rose-200"></span> Pendente</span>
+            </div>
+          </div>
+
+          <!-- Gráfico: Receitas vs Despesas de todos os meses -->
+          <div class="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-soft">
+            <h3 class="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-700">📈 Fluxo por Mês (Receitas x Despesas)</h3>
             <div class="no-scrollbar flex items-end gap-2 overflow-x-auto pb-2 pt-2">
               ${(() => {
                 const maxV = Math.max(1, ...monthly.map((x) => Math.max(x.rec, x.desp)));
                 return monthly.map((x) => {
                   const hR = x.rec > 0 ? Math.max(6, Math.round((x.rec / maxV) * 100)) : 0;
                   const hD = x.desp > 0 ? Math.max(6, Math.round((x.desp / maxV) * 100)) : 0;
+                  const isSel = Number(x.m) === curM;
                   return `
-                    <button type="button" onclick="goMonth(${x.m})" class="flex min-w-[46px] flex-1 flex-col items-center gap-1.5 rounded-xl p-1 hover:bg-slate-50">
-                      <div class="flex h-28 w-full items-end justify-center gap-1 rounded-lg bg-slate-50 p-1 ring-1 ring-slate-100">
+                    <button type="button" onclick="selectMonth(${x.m})" class="flex min-w-[46px] flex-1 flex-col items-center gap-1.5 rounded-xl p-1 ${isSel ? 'bg-violet-50 ring-1 ring-violet-300' : 'hover:bg-slate-50'}">
+                      <div class="flex h-24 w-full items-end justify-center gap-1 rounded-lg bg-slate-50 p-1 ring-1 ring-slate-100">
                         <div style="height:${hR}%" title="Receitas: ${brl(x.rec)}" class="w-3 rounded-t-sm bg-emerald-500"></div>
                         <div style="height:${hD}%" title="Despesas: ${brl(x.desp)}" class="w-3 rounded-t-sm bg-rose-500"></div>
                       </div>
-                      <span class="text-[10px] font-bold text-slate-600">${monthYearShort(x.m)}</span>
+                      <span class="text-[10px] font-bold ${isSel ? 'text-violet-700' : 'text-slate-600'}">${monthYearShort(x.m)}</span>
                     </button>
                   `;
                 }).join('');
               })()}
-            </div>
-            <div class="mt-2 flex items-center justify-center gap-4 text-[10px] font-bold text-slate-500">
-              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span> Recebimentos</span>
-              <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-rose-500"></span> Minhas Contas</span>
             </div>
           </div>
 
