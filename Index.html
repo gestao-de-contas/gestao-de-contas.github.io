@@ -3152,30 +3152,71 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const newUsername = (document.getElementById('profile-username-input')?.value || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
       const newPhone = (document.getElementById('profile-phone-input')?.value || '').replace(/\D/g, '');
       const newEmail = (document.getElementById('profile-email-input')?.value || '').trim();
-      currentProfile.nome = newName;
-      if (newUsername) currentProfile.username = newUsername;
-      currentProfile.phone = newPhone;
-      if (newEmail) currentProfile.email = newEmail;
+
+      if (newUsername) {
+        if (newUsername.length < 3) {
+          showToast('⚠️ Usuário precisa ter pelo menos 3 caracteres.');
+          return;
+        }
+        const { data: existing } = await sb
+          .from('profiles')
+          .select('id')
+          .ilike('username', newUsername)
+          .neq('id', currentProfile.id)
+          .limit(1)
+          .maybeSingle();
+        if (existing) {
+          showToast('⚠️ Esse nome de usuário já está em uso.');
+          return;
+        }
+      }
+
+      const payload = {
+        id: currentProfile.id,
+        nome: newName,
+        username: newUsername || null,
+        phone: newPhone || null,
+        email: newEmail || currentProfile.email || null,
+        role: currentProfile.role || 'admin',
+        workspace_id: currentProfile.workspace_id || currentProfile.id
+      };
+
+      const { data: savedRow, error: saveErr } = await sb
+        .from('profiles')
+        .upsert(payload, { onConflict: 'id' })
+        .select()
+        .maybeSingle();
+
+      if (saveErr) {
+        showToast('Erro ao salvar perfil no Supabase: ' + saveErr.message);
+        return;
+      }
+
+      currentProfile = savedRow ? { ...currentProfile, ...savedRow } : { ...currentProfile, ...payload };
+
       localStorage.setItem('avatar_2027_' + currentProfile.role, pendingProfileAvatar || '');
       const p = (state.people || []).find((x) => x.id === currentProfile.role);
       if (p) {
-        p.name = newName;
+        p.name = currentProfile.nome;
         p.avatar = pendingProfileAvatar || '';
       }
+
       try {
-        await sb.from('profiles').update({
-          nome: newName,
-          username: currentProfile.username || null,
-          phone: newPhone || null,
-          email: newEmail || null
-        }).eq('id', currentProfile.id);
+        await sb.auth.updateUser({
+          data: {
+            nome: currentProfile.nome,
+            username: currentProfile.username || '',
+            phone: currentProfile.phone || ''
+          }
+        });
       } catch {}
+
       saveState();
       await saveSharedState(true);
       applyRoleUI();
       renderHeaderAvatarAndOnline();
       closeProfileModal();
-      showToast('✓ Perfil atualizado');
+      showToast('✓ Perfil atualizado e pronto para login!');
     }
 
     function clearChatAttachment() {
