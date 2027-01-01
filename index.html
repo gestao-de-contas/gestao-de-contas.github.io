@@ -170,30 +170,32 @@
 
   <!-- App -->
   <div id="app-shell" class="hidden">
-    <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
-      <div class="mx-auto flex max-w-3xl items-center justify-between gap-2 px-3 py-2.5">
-        <div class="flex min-w-0 items-center gap-2">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-500/25">
-            <svg class="h-4.5 w-4.5" style="width:18px;height:18px" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8V7m0 1v8m0 0v1m9-5a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-          </div>
+    <header class="sticky top-0 z-30 border-b border-indigo-900/15 bg-gradient-to-r from-slate-900 via-indigo-950 to-violet-950 text-white shadow-lg shadow-indigo-950/20">
+      <div class="mx-auto flex max-w-3xl items-center justify-between gap-2.5 px-3.5 py-3">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <button id="btn-profile-avatar" type="button" onclick="openProfileModal()" title="Editar foto de perfil" class="group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 to-indigo-500 text-sm font-extrabold text-white ring-2 ring-white/40 shadow-md transition hover:scale-105 active:scale-95 overflow-hidden">
+            <img id="header-avatar-img" src="" alt="Perfil" class="hidden h-full w-full object-cover" />
+            <span id="header-avatar-fallback">GC</span>
+            <span class="absolute bottom-0 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-[9px] text-slate-950 ring-2 ring-slate-900">✎</span>
+          </button>
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
-              <h1 class="truncate text-xs font-extrabold tracking-tight text-slate-900 sm:text-base">
-                Gestão <span class="text-indigo-600">de Contas</span>
+              <h1 class="truncate text-sm font-extrabold tracking-tight text-white sm:text-base">
+                Gestão <span class="text-violet-300">de Contas</span>
               </h1>
-              <span id="user-name" class="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[9px] font-bold text-indigo-700"></span>
+              <span id="user-name" class="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-violet-100 ring-1 ring-white/20"></span>
             </div>
-            <p id="live-date-label" class="truncate text-[10px] font-semibold text-slate-700"></p>
-            <p id="sync-status" class="truncate text-[9px] font-medium text-slate-400">Sincronizado em tempo real</p>
+            <div class="mt-0.5 flex flex-wrap items-center gap-2">
+              <p id="live-date-label" class="truncate text-[11px] font-medium text-indigo-100/90"></p>
+              <div id="header-online-pills" class="flex items-center gap-1"></div>
+            </div>
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
-          <button id="btn-reset" type="button" class="admin-only flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-700 shadow-sm hover:bg-slate-50 active:scale-95">
+          <button id="btn-reset" type="button" class="admin-only flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white backdrop-blur hover:bg-white/20 active:scale-95">
             <span>Restaurar</span>
           </button>
-          <button id="btn-logout" type="button" class="rounded-full bg-slate-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm hover:bg-slate-800 active:scale-95">
+          <button id="btn-logout" type="button" class="rounded-full bg-white px-3 py-1.5 text-[10px] font-extrabold text-slate-900 shadow-sm hover:bg-indigo-50 active:scale-95">
             Sair
           </button>
         </div>
@@ -501,15 +503,42 @@
     </div>
   </div>
 
-  <!-- Modal Chat Privado (Grande e com Contatos) -->
+  <!-- Modal Perfil do Usuário -->
+  <div id="modal-profile" class="modal-backdrop fixed inset-0 z-50 hidden items-end justify-center sm:items-center">
+    <div class="w-full max-w-sm rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+      <div class="mb-4 flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-slate-900">Meu Perfil</h2>
+        <button type="button" onclick="closeProfileModal()" class="rounded-full p-1.5 text-slate-400 hover:bg-slate-100">✕</button>
+      </div>
+      <div class="flex flex-col items-center gap-3">
+        <div class="relative h-24 w-24 overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-2xl font-extrabold text-white ring-4 ring-violet-100 flex items-center justify-center">
+          <img id="profile-modal-img" src="" alt="Avatar" class="hidden h-full w-full object-cover" />
+          <span id="profile-modal-fallback">GC</span>
+        </div>
+        <label class="cursor-pointer rounded-xl bg-violet-50 px-4 py-2 text-xs font-bold text-violet-700 ring-1 ring-violet-200 hover:bg-violet-100">
+          <span>📷 Escolher foto de perfil</span>
+          <input id="profile-avatar-input" type="file" accept="image/*" class="hidden" />
+        </label>
+        <div class="w-full">
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Nome de exibição</label>
+          <input id="profile-name-input" type="text" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+        </div>
+        <button type="button" onclick="saveProfileSettings()" class="w-full rounded-xl bg-violet-600 py-3 text-sm font-bold text-white shadow-md hover:bg-violet-700">
+          Salvar perfil
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Chat Privado (Grande, Online, Confirmação de Leitura e Anexos) -->
   <div id="modal-chat" class="modal-backdrop fixed inset-0 z-50 hidden items-end justify-center sm:items-center">
     <div class="flex h-[90vh] w-full max-w-2xl flex-col rounded-t-3xl bg-white p-5 shadow-2xl sm:h-[85vh] sm:rounded-3xl">
       <div class="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
-        <div>
-          <h2 id="chat-modal-title" class="text-lg font-extrabold text-slate-900">💬 Chat Privado</h2>
-          <p id="chat-modal-sub" class="text-xs font-medium text-slate-500">Conversa privada com o Administrador</p>
+        <div class="min-w-0">
+          <h2 id="chat-modal-title" class="truncate text-lg font-extrabold text-slate-900">💬 Chat Privado</h2>
+          <div id="chat-online-bar" class="mt-1 flex flex-wrap items-center gap-1.5 text-xs"></div>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex shrink-0 items-center gap-1.5">
           <button type="button" onclick="clearCurrentChatThread()" title="Apagar toda esta conversa" class="rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">🗑️ Limpar</button>
           <button type="button" onclick="document.getElementById('modal-chat').classList.add('hidden'); document.getElementById('modal-chat').classList.remove('flex');" class="rounded-full bg-slate-100 p-2 text-slate-500 hover:bg-slate-200">✕</button>
         </div>
@@ -521,16 +550,30 @@
       <p id="chat-item-label" class="mb-2 hidden rounded-xl bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800"></p>
       <input type="hidden" id="chat-item-ref" />
       <div id="chat-messages" class="mb-3 flex-1 space-y-3 overflow-y-auto rounded-2xl bg-slate-50/70 p-3 pr-2"></div>
+
+      <!-- Prévia de anexo -->
+      <div id="chat-attachment-preview" class="mb-2 hidden items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs">
+        <div class="flex min-w-0 items-center gap-2">
+          <img id="chat-att-img" src="" alt="Anexo" class="hidden h-10 w-10 rounded-lg object-cover ring-1 ring-violet-200" />
+          <span id="chat-att-name" class="truncate font-bold text-violet-900"></span>
+        </div>
+        <button type="button" onclick="clearChatAttachment()" class="rounded-lg bg-white px-2 py-1 font-bold text-rose-600 ring-1 ring-rose-200">Remover</button>
+      </div>
+
       <form id="form-chat" class="space-y-2.5 border-t border-slate-100 pt-3">
-        <div class="grid grid-cols-2 gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <select id="chat-kind" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-bold text-slate-800">
             <option value="mensagem">💬 Mensagem</option>
             <option value="duvida">❓ Dúvida</option>
             <option value="erro">⚠️ Possível Erro</option>
           </select>
-          <button type="submit" class="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-violet-700">Enviar</button>
+          <label class="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+            <span>📎 Foto / Arquivo</span>
+            <input id="chat-file-input" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" class="hidden" />
+          </label>
+          <button type="submit" class="ml-auto rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-violet-700">Enviar</button>
         </div>
-        <input id="chat-input" type="text" required placeholder="Digite sua mensagem..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+        <input id="chat-input" type="text" placeholder="Digite sua mensagem ou envie um anexo..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
       </form>
     </div>
   </div>
@@ -1538,6 +1581,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       }
       renderChatContacts();
       renderChatMessages();
+      markVisibleMessagesAsRead();
       localStorage.setItem('read_msg_count_2027', String(getMyVisibleMessages().length));
       updateBadges();
       modal.classList.remove('hidden');
@@ -1596,7 +1640,12 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
                 </div>
               </div>
               ${m.itemRef ? `<p class="mt-1.5 rounded-lg px-2 py-1 text-xs font-bold ${isMine ? 'bg-white/15 text-white' : 'bg-indigo-50 text-indigo-700'}">Conta: ${m.itemRef}</p>` : ''}
+              ${m.attachment ? (m.attachment.isImage
+                ? `<a href="${m.attachment.dataUrl}" download="${m.attachment.name}" class="mt-2 block overflow-hidden rounded-xl border border-black/10"><img src="${m.attachment.dataUrl}" alt="${m.attachment.name}" class="max-h-56 w-auto object-contain" /></a>`
+                : `<a href="${m.attachment.dataUrl}" download="${m.attachment.name}" class="mt-2 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold ${isMine ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-800'}">📎 ${m.attachment.name}</a>`
+              ) : ''}
               <p class="mt-1.5 text-[15px] leading-relaxed">${m.text}</p>
+              ${isMine ? `<div class="mt-1 text-right text-[10px] font-bold ${(m.readBy || []).some((r) => r !== currentProfile?.role) ? 'text-emerald-200' : 'text-violet-200/80'}">${(m.readBy || []).some((r) => r !== currentProfile?.role) ? '✓✓ Lido' : '✓ Enviado'}</div>` : ''}
             </div>
           </div>
         `;
@@ -1804,6 +1853,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         btn.className = `${base} ${role} ${active ? 'bg-violet-50 text-violet-700' : 'text-slate-500 hover:text-slate-700'}`;
       });
       applyRoleUI();
+      renderHeaderAvatarAndOnline();
       renderDueDateAlerts();
       updateBadges();
     }
@@ -2212,19 +2262,212 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       applyRoleUI();
       await loadSharedState();
       render();
+      startPresenceChannel();
       await syncFromSupabase();
       subscribeRealtime();
     }
 
     
+    let presenceChannel = null;
+    let onlineRoles = new Set();
+    let pendingChatAttachment = null;
+    let pendingProfileAvatar = '';
+
+    function getAvatarForRole(role) {
+      if (!role) return '';
+      if (role === currentProfile?.role && currentProfile?.avatar_url) return currentProfile.avatar_url;
+      const p = (state.people || []).find((x) => x.id === role);
+      if (p?.avatar) return p.avatar;
+      return localStorage.getItem('avatar_2027_' + role) || '';
+    }
+
+    function renderHeaderAvatarAndOnline() {
+      const role = currentProfile?.role || '';
+      const nome = currentProfile?.nome || role || 'GC';
+      const initials = nome.split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase();
+      const avatar = getAvatarForRole(role);
+
+      const hImg = document.getElementById('header-avatar-img');
+      const hFb = document.getElementById('header-avatar-fallback');
+      if (hImg && hFb) {
+        if (avatar) {
+          hImg.src = avatar;
+          hImg.classList.remove('hidden');
+          hFb.classList.add('hidden');
+        } else {
+          hImg.classList.add('hidden');
+          hFb.textContent = initials;
+          hFb.classList.remove('hidden');
+        }
+      }
+
+      const pills = document.getElementById('header-online-pills');
+      const chatBar = document.getElementById('chat-online-bar');
+      const members = [
+        { id: 'admin', name: 'Admin' },
+        ...(state.people || []).map((p) => ({ id: p.id, name: p.name }))
+      ];
+      const uniqueMembers = members.filter((m, idx, arr) => arr.findIndex((x) => x.id === m.id) === idx);
+
+      if (pills) {
+        pills.innerHTML = uniqueMembers.map((m) => {
+          const isOn = onlineRoles.has(m.id) || m.id === role;
+          return `<span class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${isOn ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40' : 'bg-white/10 text-indigo-200/70'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-400' : 'bg-slate-400'}"></span>${m.name}</span>`;
+        }).join('');
+      }
+      if (chatBar) {
+        chatBar.innerHTML = uniqueMembers.map((m) => {
+          const isOn = onlineRoles.has(m.id) || m.id === role;
+          return `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOn ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-400'}"><span class="h-1.5 w-1.5 rounded-full ${isOn ? 'bg-emerald-500' : 'bg-slate-300'}"></span>${m.name} ${isOn ? 'online' : 'offline'}</span>`;
+        }).join('');
+      }
+    }
+
+    function startPresenceChannel() {
+      if (!currentProfile) return;
+      if (presenceChannel) sb.removeChannel(presenceChannel);
+      presenceChannel = sb.channel('gatao-presence-2027', {
+        config: { presence: { key: currentProfile.role } }
+      });
+      presenceChannel
+        .on('presence', { event: 'sync' }, () => {
+          const st = presenceChannel.presenceState();
+          onlineRoles = new Set(Object.keys(st || {}));
+          renderHeaderAvatarAndOnline();
+        })
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') {
+            await presenceChannel.track({
+              role: currentProfile.role,
+              nome: currentProfile.nome || currentProfile.role,
+              online_at: new Date().toISOString()
+            });
+          }
+        });
+    }
+
+    function openProfileModal() {
+      const role = currentProfile?.role || '';
+      const nome = currentProfile?.nome || role || '';
+      const initials = nome.split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase();
+      pendingProfileAvatar = getAvatarForRole(role);
+      const img = document.getElementById('profile-modal-img');
+      const fb = document.getElementById('profile-modal-fallback');
+      if (pendingProfileAvatar) {
+        img.src = pendingProfileAvatar;
+        img.classList.remove('hidden');
+        fb.classList.add('hidden');
+      } else {
+        img.classList.add('hidden');
+        fb.textContent = initials;
+        fb.classList.remove('hidden');
+      }
+      document.getElementById('profile-name-input').value = nome;
+      const m = document.getElementById('modal-profile');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeProfileModal() {
+      const m = document.getElementById('modal-profile');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    document.getElementById('profile-avatar-input')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      pendingProfileAvatar = await compressImageToBase64(f, 360, 0.78);
+      const img = document.getElementById('profile-modal-img');
+      const fb = document.getElementById('profile-modal-fallback');
+      img.src = pendingProfileAvatar;
+      img.classList.remove('hidden');
+      fb.classList.add('hidden');
+    });
+
+    async function saveProfileSettings() {
+      if (!currentProfile) return;
+      const newName = (document.getElementById('profile-name-input').value || '').trim() || currentProfile.nome;
+      currentProfile.nome = newName;
+      localStorage.setItem('avatar_2027_' + currentProfile.role, pendingProfileAvatar || '');
+      const p = (state.people || []).find((x) => x.id === currentProfile.role);
+      if (p) p.avatar = pendingProfileAvatar || '';
+      try {
+        await sb.from('profiles').update({ nome: newName }).eq('id', currentProfile.id);
+      } catch {}
+      saveState();
+      await saveSharedState(true);
+      applyRoleUI();
+      renderHeaderAvatarAndOnline();
+      closeProfileModal();
+      showToast('✓ Perfil atualizado');
+    }
+
+    function clearChatAttachment() {
+      pendingChatAttachment = null;
+      const wrap = document.getElementById('chat-attachment-preview');
+      if (wrap) { wrap.classList.add('hidden'); wrap.classList.remove('flex'); }
+      const inp = document.getElementById('chat-file-input');
+      if (inp) inp.value = '';
+    }
+
+    document.getElementById('chat-file-input')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      if (f.size > 4 * 1024 * 1024) {
+        showToast('⚠️ Arquivo muito grande (máx. 4 MB)');
+        return;
+      }
+      if (f.type.startsWith('image/')) {
+        const dataUrl = await compressImageToBase64(f, 960, 0.72);
+        pendingChatAttachment = { name: f.name, type: f.type, isImage: true, dataUrl };
+        const img = document.getElementById('chat-att-img');
+        img.src = dataUrl;
+        img.classList.remove('hidden');
+      } else {
+        const dataUrl = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(r.result);
+          r.onerror = rej;
+          r.readAsDataURL(f);
+        });
+        pendingChatAttachment = { name: f.name, type: f.type, isImage: false, dataUrl };
+        document.getElementById('chat-att-img').classList.add('hidden');
+      }
+      document.getElementById('chat-att-name').textContent = f.name;
+      const wrap = document.getElementById('chat-attachment-preview');
+      wrap.classList.remove('hidden');
+      wrap.classList.add('flex');
+    });
+
+    async function markVisibleMessagesAsRead() {
+      const myRole = currentProfile?.role || '';
+      if (!myRole) return;
+      let changed = false;
+      for (const m of getMyVisibleMessages()) {
+        if (m.senderRole !== myRole) {
+          if (!Array.isArray(m.readBy)) m.readBy = [];
+          if (!m.readBy.includes(myRole)) {
+            m.readBy.push(myRole);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        saveState();
+        await saveSharedState(true);
+      }
+    }
+
     document.getElementById('form-chat')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const kind = document.getElementById('chat-kind').value;
       const text = document.getElementById('chat-input').value.trim();
       const itemRef = document.getElementById('chat-item-ref').value;
-      if (!text) return;
+      if (!text && !pendingChatAttachment) return;
       const sender = currentProfile?.nome || currentProfile?.role || 'Usuário';
       const myThread = isAdmin() ? activeChatPeer : (currentProfile?.role || 'milena');
+      const att = pendingChatAttachment ? { ...pendingChatAttachment } : null;
       state.messages = [...(state.messages || []), {
         id: 'msg-' + Date.now(),
         thread: myThread,
@@ -2232,15 +2475,18 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         sender,
         kind,
         itemRef,
-        text,
+        text: text || (att ? `Enviou anexo: ${att.name}` : ''),
+        attachment: att,
+        readBy: [currentProfile?.role || ''],
         createdAt: new Date().toISOString()
       }];
       const notifTarget = isAdmin() ? myThread : 'admin';
-      pushNotification(kind === 'erro' ? '⚠️ Erro reportado' : (kind === 'duvida' ? '❓ Nova dúvida' : '💬 Nova mensagem'), `${sender}: ${text}`, kind, notifTarget);
+      pushNotification(kind === 'erro' ? '⚠️ Erro reportado' : (kind === 'duvida' ? '❓ Nova dúvida' : '💬 Nova mensagem'), `${sender}: ${text || att?.name || ''}`, kind, notifTarget);
       await saveSharedState(true);
       localStorage.setItem('read_msg_count_2027', String((state.messages || []).length));
       updateBadges();
       document.getElementById('chat-input').value = '';
+      clearChatAttachment();
       renderChatMessages();
       showToast('✓ Enviado no chat e notificado');
     });
