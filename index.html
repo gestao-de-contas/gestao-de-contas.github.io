@@ -150,7 +150,8 @@
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-600">Nome de usuário</label>
-            <input id="signup-username" type="text" required placeholder="ex: joaosilva" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+            <input id="signup-username" type="text" required placeholder="ex: joaosilva" oninput="checkUsernameAvailability()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+            <p id="signup-username-status" class="mt-1 min-h-[14px] text-[10px] font-bold"></p>
           </div>
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-600">Celular</label>
@@ -162,8 +163,8 @@
           <input id="signup-email" type="email" required placeholder="nome@exemplo.com" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
         </div>
         <div>
-          <label class="mb-1 block text-xs font-semibold text-slate-600">Crie uma senha</label>
-          <div class="pwd-wrap"><input id="signup-password" type="password" minlength="6" required placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('signup-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Crie uma senha (6 caracteres)</label>
+          <div class="pwd-wrap"><input id="signup-password" type="password" minlength="6" maxlength="6" required placeholder="Exatamente 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('signup-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         </div>
         <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99]">
           Criar minha conta
@@ -631,11 +632,11 @@
       <form id="form-new-password" class="space-y-3">
         <div>
           <label class="mb-1 block text-xs font-semibold text-slate-600">Nova senha</label>
-          <div class="pwd-wrap"><input id="new-password-input" type="password" minlength="6" required placeholder="Mínimo 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('new-password-input', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="pwd-wrap"><input id="new-password-input" type="password" minlength="6" maxlength="6" required placeholder="Exatamente 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('new-password-input', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         </div>
         <div>
           <label class="mb-1 block text-xs font-semibold text-slate-600">Confirmar nova senha</label>
-          <div class="pwd-wrap"><input id="confirm-password-input" type="password" minlength="6" required placeholder="Repita a senha" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('confirm-password-input', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="pwd-wrap"><input id="confirm-password-input" type="password" minlength="6" maxlength="6" required placeholder="Repita os 6 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('confirm-password-input', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         </div>
         <button type="submit" class="w-full rounded-xl bg-violet-600 py-3 text-sm font-bold text-white shadow-md hover:bg-violet-700">
           Salvar nova senha
@@ -690,7 +691,7 @@
     }
     const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
     const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-    const DEFAULT_CATEGORIES = ['INTER', 'SANTANDER EMPRÉSTIMOS', 'SANTANDER CARTÃO', 'PAN', 'MERCADO PAGO', 'CAIXA', 'PICPAY', 'Empréstimo Moto', 'Din Din', 'Celular', 'Salário / Extra', 'Gabi', 'Milena', 'Outros'];
+    const DEFAULT_CATEGORIES = ['INTER', 'SANTANDER EMPRÉSTIMOS', 'SANTANDER CARTÃO', 'PAN', 'MERCADO PAGO', 'CAIXA', 'PICPAY', 'Empréstimo Moto', 'Din Din', 'Celular', 'Salário / Extra', 'Outros'];
     const BANK_BADGES = {
       'INTER': 'bg-orange-100 text-orange-700',
       'SANTANDER EMPRÉSTIMOS': 'bg-rose-100 text-rose-700',
@@ -703,8 +704,6 @@
       'Din Din': 'bg-amber-100 text-amber-800',
       'Celular': 'bg-violet-100 text-violet-700',
       'Salário / Extra': 'bg-emerald-100 text-emerald-700',
-      'Gabi': 'bg-amber-100 text-amber-800',
-      'Milena': 'bg-violet-100 text-violet-700',
       'Outros': 'bg-slate-100 text-slate-700'
     };
     const PERSON_STYLES = {
@@ -791,17 +790,14 @@
         activeTab: 'resumo',
         mesFilter: 'todos',
         selectedMonth: 0,
-        activePersonId: 'milena',
+        activePersonId: '',
         personMonth: 0,
-        whatsappNumber: '5517991852406',
+        whatsappNumber: '',
         lastSeenByRole: {},
         notifications: [],
         messages: [],
         categories: [...DEFAULT_CATEGORIES],
-        people: [
-          { id: 'milena', name: 'Milena', color: 'violet', note: 'Contas · 2027+', locked: true },
-          { id: 'gabi', name: 'Gabi', color: 'amber', note: 'Contas · 2027+', locked: true }
-        ],
+        people: [],
         mesItems: [],
         personItems: [],
         personLoans: []
@@ -819,9 +815,9 @@
     }
 
     let state = loadState();
-    let activeChatPeer = 'milena';
+    let activeChatPeer = '';
     let currentEmpImage = '';
-    let activeLoanPersonId = 'milena';
+    let activeLoanPersonId = '';
     const expandedBankGroups = new Set();
 
     function toggleBankGroup(key) {
@@ -854,10 +850,6 @@
       if (!currentProfile) return;
       const wsId = currentProfile.workspace_id || currentProfile.id;
       let { data, error } = await sb.from('app_shared_state').select('data').eq('workspace_id', wsId).maybeSingle();
-      if (error || !data) {
-        const fb = await sb.from('app_shared_state').select('data').eq('id', 1).maybeSingle();
-        if (!fb.error && fb.data) { data = fb.data; error = null; }
-      }
       if (error || !data?.data) return;
       isLoadingSharedState = true;
       try {
@@ -894,10 +886,6 @@
         updated_at: new Date().toISOString()
       };
       let { error } = await sb.from('app_shared_state').upsert(payload, { onConflict: 'workspace_id' });
-      if (error) {
-        const fb = await sb.from('app_shared_state').upsert({ id: 1, data: payload.data, updated_at: payload.updated_at }, { onConflict: 'id' });
-        error = fb.error;
-      }
       if (error) setSyncStatus('Erro ao salvar cadastros: ' + error.message, true);
     }
 
@@ -1504,7 +1492,21 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const admin = isAdmin();
       const visiblePeople = admin ? state.people : state.people.filter((p) => p.id === currentProfile.role);
       const person = visiblePeople.find((p) => p.id === state.activePersonId) || visiblePeople[0] || state.people[0];
-      if (!person) return '';
+      if (!person) {
+        if (admin) {
+          return `
+            <section class="rounded-3xl border border-dashed border-violet-300 bg-white p-8 text-center shadow-soft">
+              <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-2xl">👥</div>
+              <h2 class="text-base font-extrabold text-slate-900">Nenhuma pessoa adicionada ainda</h2>
+              <p class="mt-1 text-xs text-slate-500">Adicione pessoas no seu espaço para gerenciar contas ou gere um código de convite em Ajustes.</p>
+              <button type="button" onclick="state.activeTab='ajustes'; saveState(); render();" class="mt-4 rounded-xl bg-violet-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-violet-700">
+                + Adicionar pessoas em Ajustes
+              </button>
+            </section>
+          `;
+        }
+        return `<section class="rounded-3xl border border-slate-200 bg-white p-8 text-center text-xs font-medium text-slate-500 shadow-soft">Nenhuma conta vinculada ao seu perfil ainda.</section>`;
+      }
       const st = PERSON_STYLES[person.color] || PERSON_STYLES.violet;
       const availMonths = getPersonAvailableMonths(person.id);
       if (!availMonths.includes(state.personMonth)) state.personMonth = availMonths[0] ?? 0;
@@ -1793,7 +1795,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     }
 
     function renderPessoaGrafico() {
-      const pid = isAdmin() ? (state.activePersonId || 'milena') : currentProfile.role;
+      const pid = isAdmin() ? (state.activePersonId || (state.people[0]?.id || '')) : currentProfile.role;
       return `
         <section class="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-soft">
           <h2 class="mb-3 text-base font-extrabold text-slate-900">📊 Gráficos Detalhados</h2>
@@ -1918,7 +1920,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const myRole = currentProfile?.role || '';
       const all = (state.messages || []).filter((m) => !(Array.isArray(m.deletedBy) && m.deletedBy.includes(myRole)));
       if (isAdmin()) {
-        const peer = peerFilter || activeChatPeer || 'milena';
+        const peer = peerFilter || activeChatPeer || '';
         return all.filter((m) => (m.thread === peer) || (!m.thread && String(m.sender || '').toLowerCase() === peer));
       }
       return all.filter((m) => m.thread === myRole || (!m.thread && String(m.sender || '').toLowerCase() === myRole));
@@ -1945,7 +1947,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       }
       bar.classList.remove('hidden');
       bar.classList.add('flex');
-      const peers = state.people || [{ id: 'milena', name: 'Milena' }, { id: 'gabi', name: 'Gabi' }];
+      const peers = state.people || [];
       if (!peers.some((p) => p.id === activeChatPeer) && peers[0]) activeChatPeer = peers[0].id;
       const activeObj = peers.find((p) => p.id === activeChatPeer);
       if (title) title.textContent = `💬 Chat · ${activeObj ? activeObj.name : activeChatPeer}`;
@@ -2228,7 +2230,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const labelTipo = kind === 'erro' ? 'POSSÍVEL ERRO' : 'DÚVIDA';
       const sender = currentProfile?.nome || currentProfile?.role || 'Usuário';
       const msgText = `${labelTipo} na conta "${it.desc}" (${it.banco || 'Outros'}, ${brl(it.valor)}, venc: ${it.data || 'sem data'}).`;
-      const myThread = isAdmin() ? (it.personId && it.personId !== 'admin' ? it.personId : activeChatPeer) : (currentProfile?.role || 'milena');
+      const myThread = isAdmin() ? (it.personId && it.personId !== 'admin' ? it.personId : activeChatPeer) : (currentProfile?.role || '');
       state.messages = [...(state.messages || []), {
         id: 'msg-' + Date.now(),
         thread: myThread,
@@ -2659,6 +2661,42 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       document.getElementById('forgot-msg').textContent = '';
     }
 
+    let usernameCheckTimer = null;
+    let isUsernameAvailable = null;
+    function checkUsernameAvailability() {
+      const inp = document.getElementById('signup-username');
+      const statusEl = document.getElementById('signup-username-status');
+      if (!inp || !statusEl) return;
+      const clean = inp.value.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+      inp.value = clean;
+      clearTimeout(usernameCheckTimer);
+      if (clean.length < 3) {
+        statusEl.textContent = clean.length ? 'Mínimo 3 caracteres' : '';
+        statusEl.className = 'mt-1 min-h-[14px] text-[10px] font-bold text-slate-400';
+        isUsernameAvailable = false;
+        return;
+      }
+      statusEl.textContent = 'Verificando...';
+      statusEl.className = 'mt-1 min-h-[14px] text-[10px] font-bold text-slate-400';
+      usernameCheckTimer = setTimeout(async () => {
+        const { data, error } = await sb.from('profiles').select('id').eq('username', clean).maybeSingle();
+        if (error) {
+          statusEl.textContent = '';
+          isUsernameAvailable = null;
+          return;
+        }
+        if (data) {
+          statusEl.textContent = '✗ Já está em uso';
+          statusEl.className = 'mt-1 min-h-[14px] text-[10px] font-bold text-rose-600';
+          isUsernameAvailable = false;
+        } else {
+          statusEl.textContent = '✓ Disponível';
+          statusEl.className = 'mt-1 min-h-[14px] text-[10px] font-bold text-emerald-600';
+          isUsernameAvailable = true;
+        }
+      }, 300);
+    }
+
     async function resolveLoginEmail(identifier) {
       const raw = String(identifier || '').trim();
       if (raw.includes('@')) return raw;
@@ -2711,6 +2749,20 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const password = document.getElementById('signup-password').value;
       const accountType = document.getElementById('signup-account-type')?.value || 'admin';
       const inviteCode = (document.getElementById('signup-invite-code')?.value || '').trim().toUpperCase();
+
+      if (!username || username.length < 3) {
+        msgEl.textContent = 'O nome de usuário deve ter pelo menos 3 caracteres.';
+        return;
+      }
+      const { data: existingUser } = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
+      if (existingUser) {
+        msgEl.textContent = 'Esse nome de usuário já está em uso. Escolha outro.';
+        return;
+      }
+      if (password.length !== 6) {
+        msgEl.textContent = 'A senha deve ter exatamente 6 caracteres.';
+        return;
+      }
 
       let targetWorkspaceId = null;
       if (accountType === 'member') {
@@ -3113,7 +3165,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const itemRef = document.getElementById('chat-item-ref').value;
       if (!text && !pendingChatAttachment) return;
       const sender = currentProfile?.nome || currentProfile?.role || 'Usuário';
-      const myThread = isAdmin() ? activeChatPeer : (currentProfile?.role || 'milena');
+      const myThread = isAdmin() ? activeChatPeer : (currentProfile?.role || '');
       const att = pendingChatAttachment ? { ...pendingChatAttachment } : null;
       state.messages = [...(state.messages || []), {
         id: 'msg-' + Date.now(),
