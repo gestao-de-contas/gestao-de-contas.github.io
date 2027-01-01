@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.3</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.4</p>
     </div>
   </div>
 
@@ -721,7 +721,7 @@
       }
     }
 
-    const APP_VERSION = 'v4.3';
+    const APP_VERSION = 'v4.4';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -883,14 +883,12 @@
       try {
         const shared = data.data;
         if (Array.isArray(shared.categories) && shared.categories.length) state.categories = shared.categories;
-        if (Array.isArray(shared.people) && shared.people.length) state.people = shared.people;
-        if (Array.isArray(shared.personLoans)) state.personLoans = shared.personLoans;
-        if (Array.isArray(shared.notifications)) state.notifications = shared.notifications;
-        if (Array.isArray(shared.messages)) state.messages = shared.messages;
-        if (shared.whatsappNumber) state.whatsappNumber = shared.whatsappNumber;
-        if (shared.lastSeenByRole && typeof shared.lastSeenByRole === 'object') {
-          state.lastSeenByRole = { ...(state.lastSeenByRole || {}), ...shared.lastSeenByRole };
-        }
+        state.people = Array.isArray(shared.people) ? shared.people : [];
+        state.personLoans = Array.isArray(shared.personLoans) ? shared.personLoans : [];
+        state.notifications = Array.isArray(shared.notifications) ? shared.notifications : [];
+        state.messages = Array.isArray(shared.messages) ? shared.messages : [];
+        state.whatsappNumber = shared.whatsappNumber || '';
+        state.lastSeenByRole = (shared.lastSeenByRole && typeof shared.lastSeenByRole === 'object') ? shared.lastSeenByRole : {};
         saveState();
       } finally {
         isLoadingSharedState = false;
@@ -1275,7 +1273,11 @@
       localStorage.removeItem(getStorageKey());
       await sb.auth.signOut();
       currentProfile = null;
+      activeChatPeer = '';
+      onlineRoles = new Set();
+      state = createInitialState();
       if (realtimeChannel) sb.removeChannel(realtimeChannel);
+      if (presenceChannel) sb.removeChannel(presenceChannel);
       closeProfileModal();
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
@@ -2251,8 +2253,13 @@
       const myName = String(currentProfile?.nome || '').trim().toLowerCase();
       // Para usuários comuns, conta APENAS as mensagens visíveis da própria conversa (thread == myRole)
       // Para admin, conta as mensagens visíveis de todas as conversas das pessoas
+      const allowedThreads = new Set((state.people || []).map((p) => String(p.id || '').toLowerCase()));
       const pool = isAdmin()
-        ? (state.messages || []).filter((m) => !(Array.isArray(m?.deletedBy) && m.deletedBy.map((r) => String(r).toLowerCase()).includes(myRole)))
+        ? (state.messages || []).filter((m) => {
+            const th = String(m?.thread || '').toLowerCase();
+            if (!th || !allowedThreads.has(th)) return false;
+            return !(Array.isArray(m?.deletedBy) && m.deletedBy.map((r) => String(r).toLowerCase()).includes(myRole));
+          })
         : getMyVisibleMessages();
       return pool.filter((m) => {
         if (!m || (!m.text && !m.attachment)) return false;
@@ -3098,6 +3105,11 @@
         try { await sb.from('profiles').update({ workspace_id: profile.workspace_id }).eq('id', user.id); } catch {}
       }
       currentProfile = profile;
+      activeChatPeer = '';
+      onlineRoles = new Set();
+      state = loadState();
+      state.mesItems = [];
+      state.personItems = [];
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
       applyRoleUI();
