@@ -900,6 +900,14 @@
         state.messages = Array.isArray(shared.messages) ? shared.messages : [];
         state.whatsappNumber = shared.whatsappNumber || '';
         state.lastSeenByRole = (shared.lastSeenByRole && typeof shared.lastSeenByRole === 'object') ? shared.lastSeenByRole : {};
+        if (currentProfile && currentProfile.role && currentProfile.role !== 'admin') {
+          const stillExists = state.people.some((p) => p && p.id === currentProfile.role);
+          if (!stillExists) {
+            isLoadingSharedState = false;
+            await forceLogoutRemovedUser();
+            return;
+          }
+        }
         saveState();
       } finally {
         isLoadingSharedState = false;
@@ -1287,6 +1295,24 @@
       showToast('✓ Todos os lançamentos foram limpos');
     }
 
+    async function forceLogoutRemovedUser() {
+      try {
+        stopChatPolling();
+      } catch {}
+      try {
+        await sb.auth.signOut();
+      } catch {}
+      currentProfile = null;
+      const appShell = document.getElementById('app-shell');
+      const authScreen = document.getElementById('auth-screen');
+      if (appShell) appShell.classList.add('hidden');
+      if (authScreen) {
+        authScreen.classList.remove('hidden');
+        authScreen.classList.add('flex');
+      }
+      showToast('Sua conta foi removida pelo administrador.');
+    }
+
     async function deletePersonFromAjustes(personId) {
       if (!isAdmin()) return;
       const p = (state.people || []).find((x) => x.id === personId);
@@ -1297,20 +1323,25 @@
         // 1. Procura o perfil/login vinculado a essa pessoa no mesmo workspace
         let profQuery = sb.from('profiles').select('id').eq('role', personId);
         if (wsId) profQuery = profQuery.eq('workspace_id', wsId);
-        const { data: profs } = await profQuery;
+        const { data: profs, error: profErr } = await profQuery;
+        if (profErr) {
+          alert('Erro ao buscar perfil da pessoa no Supabase: ' + profErr.message);
+          return;
+        }
         if (Array.isArray(profs) && profs.length > 0) {
           for (const prof of profs) {
-            // Chama a função RPC do Supabase para apagar o login (auth.users) + perfil
             const { error: rpcErr } = await sb.rpc('apagar_cliente_completo', {
               target_user_id: prof.id
             });
             if (rpcErr) {
-              console.warn('RPC apagar_cliente_completo falhou:', rpcErr.message);
+              alert('Não foi possível apagar o login no Supabase (verifique se a função RPC apagar_cliente_completo foi criada no SQL Editor): ' + rpcErr.message);
+              return;
             }
           }
         }
       } catch (err) {
-        console.warn('Erro ao apagar login da pessoa:', err);
+        alert('Erro ao apagar login da pessoa: ' + (err?.message || err));
+        return;
       }
       try {
         // 2. Garante que todas as transações da pessoa sejam apagadas
@@ -1318,11 +1349,12 @@
         if (wsId) q = q.eq('workspace_id', wsId);
         await q;
       } catch {}
-      // 3. Remove dos dados locais/compartilhados (pessoas, contas, empréstimos e mensagens)
+      // 3. Remove dos dados locais/compartilhados (pessoas, contas, empréstimos, mensagens e notificações)
       state.people = (state.people || []).filter((x) => x.id !== personId);
       state.personItems = (state.personItems || []).filter((x) => x.personId !== personId);
       state.personLoans = (state.personLoans || []).filter((x) => x.personId !== personId);
       state.messages = (state.messages || []).filter((m) => m.thread !== personId && m.senderRole !== personId);
+      state.notifications = (state.notifications || []).filter((n) => n.targetRole !== personId && n.senderRole !== personId);
       if (state.activePersonId === personId) state.activePersonId = state.people[0]?.id || '';
       saveState();
       await saveSharedState(true);
