@@ -187,7 +187,7 @@
         </button>
         <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
       </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.2</p>
+      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v4.3</p>
     </div>
   </div>
 
@@ -721,7 +721,7 @@
       }
     }
 
-    const APP_VERSION = 'v4.2';
+    const APP_VERSION = 'v4.3';
     const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
     function getStorageKey() {
       const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
@@ -1056,11 +1056,13 @@
 
     function subscribeRealtime() {
       if (realtimeChannel) sb.removeChannel(realtimeChannel);
-      realtimeChannel = sb.channel('tx-live-2027')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
+      const wsId = currentProfile?.workspace_id || currentProfile?.id;
+      if (!wsId) return;
+      realtimeChannel = sb.channel(`tx-live-${wsId}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `workspace_id=eq.${wsId}` }, () => {
           if (!isRemoteSyncing) syncFromSupabase();
         })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_shared_state' }, () => {
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_shared_state', filter: `workspace_id=eq.${wsId}` }, () => {
           const prevNotifId = (state.notifications || [])[0]?.id;
           const prevMsgCount = (state.messages || []).length;
           loadSharedState().then(() => {
@@ -3199,7 +3201,9 @@
     function startPresenceChannel() {
       if (!currentProfile) return;
       if (presenceChannel) sb.removeChannel(presenceChannel);
-      presenceChannel = sb.channel('gatao-presence-2027', {
+      const wsId = currentProfile?.workspace_id || currentProfile?.id;
+      if (!wsId) return;
+      presenceChannel = sb.channel(`gatao-presence-${wsId}`, {
         config: { presence: { key: currentProfile.role } }
       });
       presenceChannel
