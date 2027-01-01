@@ -1410,26 +1410,200 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       `;
     }
 
-    function buildChartHtml(personId) {
+    let chartSelectedYear = 2027;
+    let chartViewMode = 'anual'; // 'mes' | 'anual' | 'anos'
+
+    function setChartMode(mode, personId, inModal = false) {
+      chartViewMode = mode;
+      if (inModal) {
+        document.getElementById('modal-chart-body').innerHTML = buildChartHtml(personId, true);
+      } else {
+        render();
+      }
+    }
+
+    function setChartYear(year, personId, inModal = false) {
+      chartSelectedYear = Number(year);
+      if (inModal) {
+        document.getElementById('modal-chart-body').innerHTML = buildChartHtml(personId, true);
+      } else {
+        render();
+      }
+    }
+
+    function buildChartHtml(personId, inModal = false) {
       const items = state.personItems.filter((x) => x.personId === personId);
-      const months = Array.from(new Set(items.map((x) => Number(x.mes || 0)))).sort((a, b) => a - b);
-      if (!months.length) return `<p class="py-8 text-center text-xs text-slate-400">Sem dados para exibir gráfico.</p>`;
-      const maxVal = Math.max(1, ...months.map((m) => items.filter((x) => x.mes === m).reduce((a, b) => a + Number(b.valor || 0), 0)));
-      return `
-        <div class="no-scrollbar flex items-end gap-3 overflow-x-auto pb-2 pt-4">
-          ${months.map((m) => {
-            const sum = items.filter((x) => x.mes === m).reduce((a, b) => a + Number(b.valor || 0), 0);
-            const h = Math.max(10, Math.round((sum / maxVal) * 100));
-            return `
-              <div class="flex min-w-[48px] flex-col items-center gap-1.5">
-                <span class="text-[10px] font-bold text-slate-600">${Math.round(sum)}</span>
-                <div class="flex h-36 w-full items-end justify-center rounded-lg bg-slate-100/70">
-                  <div style="height:${h}%" class="w-6 rounded-t-lg bg-gradient-to-t from-violet-600 to-indigo-500"></div>
-                </div>
-                <span class="text-[10px] font-bold text-slate-500">${monthYearShort(m)}</span>
+      if (!items.length) return `<p class="py-10 text-center text-xs font-medium text-slate-400">Sem dados para exibir gráficos ainda.</p>`;
+
+      const allYears = Array.from(new Set(items.map((x) => 2027 + Math.floor(Number(x.mes || 0) / 12)))).sort((a, b) => a - b);
+      if (!allYears.includes(chartSelectedYear)) chartSelectedYear = allYears[0];
+
+      const tabsHtml = `
+        <div class="mb-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1">
+          <button type="button" onclick="setChartMode('mes', '${personId}', ${inModal})" class="rounded-xl py-2 text-xs font-bold transition ${chartViewMode === 'mes' ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">📅 Mês Atual</button>
+          <button type="button" onclick="setChartMode('anual', '${personId}', ${inModal})" class="rounded-xl py-2 text-xs font-bold transition ${chartViewMode === 'anual' ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">📊 Jan a Dez</button>
+          <button type="button" onclick="setChartMode('anos', '${personId}', ${inModal})" class="rounded-xl py-2 text-xs font-bold transition ${chartViewMode === 'anos' ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">📈 Por Ano</button>
+        </div>
+      `;
+
+      // 1) Gráfico do Mês Selecionado (por categoria/banco + pago vs pendente)
+      if (chartViewMode === 'mes') {
+        const m = state.personMonth || 0;
+        const mItems = items.filter((x) => Number(x.mes || 0) === m);
+        const total = mItems.reduce((a, b) => a + Number(b.valor || 0), 0);
+        const pago = mItems.filter((x) => normalizeStatus(x.status) === 'pago').reduce((a, b) => a + Number(b.valor || 0), 0);
+        const falta = total - pago;
+        const pctPago = total > 0 ? Math.round((pago / total) * 100) : 0;
+
+        const byBank = {};
+        for (const it of mItems) {
+          const b = String(it.banco || 'Outros').trim() || 'Outros';
+          byBank[b] = (byBank[b] || 0) + Number(it.valor || 0);
+        }
+        const sortedBanks = Object.entries(byBank).sort((a, b) => b[1] - a[1]);
+
+        return `
+          ${tabsHtml}
+          <div class="space-y-4">
+            <div class="rounded-2xl border border-violet-100 bg-violet-50/70 p-3.5">
+              <div class="flex items-center justify-between">
+                <p class="text-[11px] font-extrabold uppercase text-violet-700">${monthYearLabel(m)}</p>
+                <span class="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-violet-800 ring-1 ring-violet-200">${pctPago}% pago</span>
               </div>
-            `;
-          }).join('')}
+              <p class="mt-1 text-2xl font-extrabold text-slate-900">${brl(total)}</p>
+              <div class="mt-2.5 h-3 w-full overflow-hidden rounded-full bg-rose-100">
+                <div style="width:${pctPago}%" class="h-full rounded-full bg-emerald-500 transition-all"></div>
+              </div>
+              <div class="mt-1.5 flex justify-between text-[11px] font-bold">
+                <span class="text-emerald-700">Pago: ${brl(pago)}</span>
+                <span class="text-rose-600">Falta: ${brl(falta)}</span>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <p class="text-xs font-extrabold text-slate-700">Gastos por Banco / Categoria</p>
+              ${sortedBanks.length ? sortedBanks.map(([bank, val]) => {
+                const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+                return `
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-bold text-slate-800">${bank}</span>
+                      <span class="font-extrabold text-violet-700">${brl(val)} <span class="text-[10px] font-semibold text-slate-400">(${pct}%)</span></span>
+                    </div>
+                    <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div style="width:${Math.max(3, pct)}%" class="h-full rounded-full bg-gradient-to-r from-violet-600 to-indigo-500"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('') : '<p class="py-4 text-center text-xs text-slate-400">Sem lançamentos neste mês.</p>'}
+            </div>
+          </div>
+        `;
+      }
+
+      // 2) Gráfico de Janeiro a Dezembro do Ano Selecionado
+      if (chartViewMode === 'anual') {
+        const yearBtns = allYears.map((y) => `
+          <button type="button" onclick="setChartYear(${y}, '${personId}', ${inModal})" class="shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${y === chartSelectedYear ? 'bg-violet-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${y}</button>
+        `).join('');
+
+        const monthsData = Array.from({ length: 12 }, (_, mIdx) => {
+          const timelineIdx = (chartSelectedYear - 2027) * 12 + mIdx;
+          const mItems = items.filter((x) => Number(x.mes || 0) === timelineIdx);
+          const total = mItems.reduce((a, b) => a + Number(b.valor || 0), 0);
+          const pago = mItems.filter((x) => normalizeStatus(x.status) === 'pago').reduce((a, b) => a + Number(b.valor || 0), 0);
+          return { mIdx, timelineIdx, label: MESES_CURTOS[mIdx], total, pago, falta: total - pago };
+        });
+
+        const yearTotal = monthsData.reduce((a, b) => a + b.total, 0);
+        const yearPago = monthsData.reduce((a, b) => a + b.pago, 0);
+        const maxVal = Math.max(1, ...monthsData.map((d) => d.total));
+
+        return `
+          ${tabsHtml}
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <div class="no-scrollbar flex gap-1.5 overflow-x-auto">${yearBtns}</div>
+            <div class="text-right">
+              <p class="text-[10px] font-bold uppercase text-slate-400">Total ${chartSelectedYear}</p>
+              <p class="text-xs font-extrabold text-violet-800">${brl(yearTotal)}</p>
+            </div>
+          </div>
+          <div class="mb-3 grid grid-cols-2 gap-2">
+            <div class="rounded-xl border border-emerald-200/70 bg-emerald-50 px-3 py-2">
+              <p class="text-[10px] font-bold uppercase text-emerald-700">Pago em ${chartSelectedYear}</p>
+              <p class="text-xs font-extrabold text-emerald-800">${brl(yearPago)}</p>
+            </div>
+            <div class="rounded-xl border border-rose-200/70 bg-rose-50 px-3 py-2">
+              <p class="text-[10px] font-bold uppercase text-rose-700">Falta em ${chartSelectedYear}</p>
+              <p class="text-xs font-extrabold text-rose-700">${brl(yearTotal - yearPago)}</p>
+            </div>
+          </div>
+          <div class="no-scrollbar flex items-end gap-2 overflow-x-auto rounded-2xl border border-slate-100 bg-slate-50/70 px-3 pb-3 pt-5">
+            ${monthsData.map((d) => {
+              const hTotal = d.total > 0 ? Math.max(6, Math.round((d.total / maxVal) * 100)) : 0;
+              const hPago = d.total > 0 ? Math.round((d.pago / d.total) * 100) : 0;
+              return `
+                <div class="flex min-w-[42px] flex-1 flex-col items-center gap-1.5">
+                  <span class="text-[9px] font-bold text-slate-600">${d.total > 0 ? 'R$' + Math.round(d.total) : '—'}</span>
+                  <div class="flex h-36 w-full items-end justify-center rounded-lg bg-white/80 p-0.5 ring-1 ring-slate-200/60">
+                    ${d.total > 0 ? `
+                      <div style="height:${hTotal}%" class="relative w-5 overflow-hidden rounded-t-md bg-gradient-to-t from-violet-600 to-indigo-400">
+                        ${hPago > 0 ? `<div style="height:${hPago}%" class="absolute bottom-0 left-0 right-0 bg-emerald-500"></div>` : ''}
+                      </div>
+                    ` : ''}
+                  </div>
+                  <span class="text-[10px] font-bold text-slate-600">${d.label}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div class="mt-2.5 flex items-center justify-center gap-4 text-[10px] font-bold text-slate-500">
+            <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-violet-600"></span> Pendente / A pagar</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span> Pago</span>
+          </div>
+        `;
+      }
+
+      // 3) Gráfico Comparativo por Ano (2027, 2028, ...)
+      const yearsData = allYears.map((y) => {
+        const yItems = items.filter((x) => (2027 + Math.floor(Number(x.mes || 0) / 12)) === y);
+        const total = yItems.reduce((a, b) => a + Number(b.valor || 0), 0);
+        const pago = yItems.filter((x) => normalizeStatus(x.status) === 'pago').reduce((a, b) => a + Number(b.valor || 0), 0);
+        return { year: y, total, pago, falta: total - pago };
+      });
+      const maxYear = Math.max(1, ...yearsData.map((d) => d.total));
+      const grandTotal = yearsData.reduce((a, b) => a + b.total, 0);
+
+      return `
+        ${tabsHtml}
+        <div class="space-y-3">
+          <div class="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3 text-center">
+            <p class="text-[10px] font-extrabold uppercase text-indigo-700">Total Somado (${allYears[0]} – ${allYears[allYears.length - 1]})</p>
+            <p class="mt-0.5 text-xl font-extrabold text-indigo-950">${brl(grandTotal)}</p>
+          </div>
+          <div class="space-y-3">
+            ${yearsData.map((d) => {
+              const pct = Math.max(4, Math.round((d.total / maxYear) * 100));
+              const pctPago = d.total > 0 ? Math.round((d.pago / d.total) * 100) : 0;
+              return `
+                <button type="button" onclick="chartSelectedYear=${d.year}; setChartMode('anual', '${personId}', ${inModal})" class="w-full rounded-2xl border border-slate-200/80 bg-white p-3.5 text-left shadow-sm transition hover:border-violet-300">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-extrabold text-slate-900">Ano ${d.year}</span>
+                    <span class="text-sm font-extrabold text-violet-700">${brl(d.total)}</span>
+                  </div>
+                  <div class="mt-2 h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div style="width:${pct}%" class="relative h-full rounded-full bg-gradient-to-r from-violet-600 to-indigo-500">
+                      ${pctPago > 0 ? `<div style="width:${pctPago}%" class="h-full rounded-full bg-emerald-500"></div>` : ''}
+                    </div>
+                  </div>
+                  <div class="mt-1.5 flex justify-between text-[11px] font-semibold">
+                    <span class="text-emerald-700">Pago: ${brl(d.pago)}</span>
+                    <span class="text-rose-600">Falta: ${brl(d.falta)}</span>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
         </div>
       `;
     }
@@ -1438,16 +1612,16 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       const pid = isAdmin() ? (state.activePersonId || 'milena') : currentProfile.role;
       return `
         <section class="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-soft">
-          <h2 class="text-base font-extrabold text-slate-900">Gráfico por mês</h2>
-          ${buildChartHtml(pid)}
+          <h2 class="mb-3 text-base font-extrabold text-slate-900">📊 Gráficos Detalhados</h2>
+          ${buildChartHtml(pid, false)}
         </section>
       `;
     }
 
     function openChartModal(personId) {
       const p = state.people.find((x) => x.id === personId);
-      document.getElementById('modal-chart-title').textContent = `📊 Gráfico — ${p ? p.name : ''}`;
-      document.getElementById('modal-chart-body').innerHTML = buildChartHtml(personId);
+      document.getElementById('modal-chart-title').textContent = `📊 Gráficos — ${p ? p.name : ''}`;
+      document.getElementById('modal-chart-body').innerHTML = buildChartHtml(personId, true);
       const modal = document.getElementById('modal-chart');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1661,6 +1835,18 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     function getReadNotifCount() { return Number(localStorage.getItem('read_notif_count_2027') || 0); }
     function getReadMsgCount() { return Number(localStorage.getItem('read_msg_count_2027') || 0); }
 
+    function getUnreadMessagesCount() {
+      const myRole = currentProfile?.role || '';
+      if (!myRole) return 0;
+      return (state.messages || []).filter((m) => {
+        if (Array.isArray(m.deletedBy) && m.deletedBy.includes(myRole)) return false;
+        const isFromOther = m.senderRole ? m.senderRole !== myRole : String(m.sender || '').toLowerCase() !== myRole;
+        if (!isFromOther) return false;
+        const readBy = Array.isArray(m.readBy) ? m.readBy : [];
+        return !readBy.includes(myRole);
+      }).length;
+    }
+
     function updateBadges() {
       const totalNotif = getMyVisibleNotifications().length;
       const unreadNotif = Math.max(0, totalNotif - getReadNotifCount());
@@ -1669,8 +1855,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         bellBadge.textContent = unreadNotif > 99 ? '99+' : String(unreadNotif);
         bellBadge.classList.toggle('hidden', unreadNotif === 0);
       }
-      const totalMsg = isAdmin() ? (state.messages || []).length : getMyVisibleMessages().length;
-      const unreadMsg = Math.max(0, totalMsg - getReadMsgCount());
+      const unreadMsg = getUnreadMessagesCount();
       const chatBadge = document.getElementById('chat-badge');
       if (chatBadge) {
         chatBadge.textContent = unreadMsg > 99 ? '99+' : String(unreadMsg);
