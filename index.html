@@ -1838,8 +1838,25 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       box.scrollTop = box.scrollHeight;
     }
 
-    function getReadNotifCount() { return Number(localStorage.getItem('read_notif_count_2027') || 0); }
-    function getReadMsgCount() { return Number(localStorage.getItem('read_msg_count_2027') || 0); }
+    function getRoleKey(prefix) {
+      const r = String(currentProfile?.role || 'guest').toLowerCase();
+      return `${prefix}_${r}`;
+    }
+    function getReadNotifIds() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(getRoleKey('read_notif_ids_2027')) || '[]');
+        return new Set(Array.isArray(raw) ? raw.map(String) : []);
+      } catch {
+        return new Set();
+      }
+    }
+    function setReadNotifIds(ids) {
+      try {
+        localStorage.setItem(getRoleKey('read_notif_ids_2027'), JSON.stringify([...new Set(Array.from(ids).map(String))].slice(-200)));
+      } catch {}
+    }
+    function getReadNotifCount() { return Number(localStorage.getItem(getRoleKey('read_notif_count_2027')) || 0); }
+    function getReadMsgCount() { return Number(localStorage.getItem(getRoleKey('read_msg_count_2027')) || 0); }
 
     function getUnreadMessagesCount() {
       const myRole = String(currentProfile?.role || '').toLowerCase();
@@ -1858,8 +1875,10 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     }
 
     function updateBadges() {
-      const totalNotif = getMyVisibleNotifications().length;
-      const unreadNotif = Math.max(0, totalNotif - getReadNotifCount());
+      const visibleNotifs = getMyVisibleNotifications();
+      const readIds = getReadNotifIds();
+      let unreadNotif = visibleNotifs.filter((n) => !readIds.has(String(n.id))).length;
+      if (visibleNotifs.length === 0) unreadNotif = 0;
       const bellBadge = document.getElementById('bell-badge');
       if (bellBadge) {
         bellBadge.textContent = unreadNotif > 99 ? '99+' : String(unreadNotif);
@@ -1916,8 +1935,13 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     }
 
     function markAllNotifsRead() {
-      localStorage.setItem('read_notif_count_2027', String(getMyVisibleNotifications().length));
+      const visible = getMyVisibleNotifications();
+      const readIds = getReadNotifIds();
+      for (const n of visible) readIds.add(String(n.id));
+      setReadNotifIds(readIds);
+      localStorage.setItem(getRoleKey('read_notif_count_2027'), String(visible.length));
       updateBadges();
+      renderNotificationsList();
       showToast('✓ Notificações marcadas como lidas');
     }
 
@@ -1928,7 +1952,11 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       if (!Array.isArray(n.deletedBy)) n.deletedBy = [];
       if (!n.deletedBy.includes(myRole)) n.deletedBy.push(myRole);
       saveState();
-      localStorage.setItem('read_notif_count_2027', String(getMyVisibleNotifications().length));
+      const rem = getMyVisibleNotifications();
+      const readIds = getReadNotifIds();
+      readIds.add(String(id));
+      setReadNotifIds(readIds);
+      localStorage.setItem(getRoleKey('read_notif_count_2027'), String(rem.length));
       await saveSharedState(true);
       updateBadges();
       renderNotificationsList();
@@ -1945,7 +1973,8 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         if (!n.deletedBy.includes(myRole)) n.deletedBy.push(myRole);
       }
       saveState();
-      localStorage.setItem('read_notif_count_2027', '0');
+      setReadNotifIds(new Set());
+      localStorage.setItem(getRoleKey('read_notif_count_2027'), '0');
       await saveSharedState(true);
       updateBadges();
       renderNotificationsList();
@@ -2666,7 +2695,11 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       });
 
       // Zera também o contador de notificações do sino quando o usuário entra no chat e vê as mensagens
-      localStorage.setItem('read_notif_count_2027', String(getMyVisibleNotifications().length));
+      const visNotifs = getMyVisibleNotifications();
+      const rIds = getReadNotifIds();
+      for (const n of visNotifs) rIds.add(String(n.id));
+      setReadNotifIds(rIds);
+      localStorage.setItem(getRoleKey('read_notif_count_2027'), String(visNotifs.length));
       localStorage.setItem('read_msg_count_2027', '0');
 
       if (changed) {
