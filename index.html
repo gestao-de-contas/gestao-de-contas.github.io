@@ -545,6 +545,9 @@
         <button type="button" onclick="closeProfileModal(); openPasswordModal();" class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
           🔑 Alterar minha senha
         </button>
+        <button type="button" onclick="deleteMyAccount()" class="w-full rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100">
+          🗑️ Apagar minha conta
+        </button>
       </div>
     </div>
   </div>
@@ -659,7 +662,11 @@
       }
     }
 
-    const STORAGE_KEY = 'controle_financeiro_2027_v14';
+    const STORAGE_KEY_BASE = 'controle_financeiro_2027_v15';
+    function getStorageKey() {
+      const ws = currentProfile?.workspace_id || currentProfile?.id || 'default';
+      return `${STORAGE_KEY_BASE}_${ws}`;
+    }
     const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
     const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const DEFAULT_CATEGORIES = ['INTER', 'SANTANDER EMPRÉSTIMOS', 'SANTANDER CARTÃO', 'PAN', 'MERCADO PAGO', 'CAIXA', 'PICPAY', 'Empréstimo Moto', 'Din Din', 'Celular', 'Salário / Extra', 'Gabi', 'Milena', 'Outros'];
@@ -782,7 +789,7 @@
 
     function loadState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(getStorageKey());
         if (!raw) return createInitialState();
         return { ...createInitialState(), ...JSON.parse(raw) };
       } catch {
@@ -810,7 +817,7 @@
 
     function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(getStorageKey(), JSON.stringify(state));
         if (isAdmin() && !isLoadingSharedState) {
           clearTimeout(sharedSaveTimer);
           sharedSaveTimer = setTimeout(() => saveSharedState(), 500);
@@ -824,7 +831,12 @@
 
     async function loadSharedState() {
       if (!currentProfile) return;
-      const { data, error } = await sb.from('app_shared_state').select('data').eq('id', 1).maybeSingle();
+      const wsId = currentProfile.workspace_id || currentProfile.id;
+      let { data, error } = await sb.from('app_shared_state').select('data').eq('workspace_id', wsId).maybeSingle();
+      if (error || !data) {
+        const fb = await sb.from('app_shared_state').select('data').eq('id', 1).maybeSingle();
+        if (!fb.error && fb.data) { data = fb.data; error = null; }
+      }
       if (error || !data?.data) return;
       isLoadingSharedState = true;
       try {
@@ -846,8 +858,9 @@
 
     async function saveSharedState(force = false) {
       if ((!isAdmin() && !force) || isLoadingSharedState) return;
+      const wsId = currentProfile.workspace_id || currentProfile.id;
       const payload = {
-        id: 1,
+        workspace_id: wsId,
         data: {
           categories: state.categories || [],
           people: state.people || [],
@@ -859,7 +872,11 @@
         },
         updated_at: new Date().toISOString()
       };
-      const { error } = await sb.from('app_shared_state').upsert(payload, { onConflict: 'id' });
+      let { error } = await sb.from('app_shared_state').upsert(payload, { onConflict: 'workspace_id' });
+      if (error) {
+        const fb = await sb.from('app_shared_state').upsert({ id: 1, data: payload.data, updated_at: payload.updated_at }, { onConflict: 'id' });
+        error = fb.error;
+      }
       if (error) setSyncStatus('Erro ao salvar cadastros: ' + error.message, true);
     }
 
@@ -888,6 +905,7 @@
       const monthIndex = Number(item.mes || 0);
       const dueIso = dateForDatabase(item.data);
       return {
+        workspace_id: currentProfile?.workspace_id || currentProfile?.id || null,
         owner_role: ownerRole,
         kind: item.tipo === 'receita' ? 'income' : 'expense',
         category: item.banco || 'Outros',
@@ -940,7 +958,14 @@
     async function syncFromSupabase() {
       if (!currentProfile) return;
       setSyncStatus('Atualizando...');
-      const { data, error } = await sb.from('transactions').select('*').order('created_at', { ascending: true });
+      const wsId = currentProfile?.workspace_id || currentProfile?.id;
+      let q = sb.from('transactions').select('*').order('created_at', { ascending: true });
+      if (wsId) q = q.eq('workspace_id', wsId);
+      let { data, error } = await q;
+      if (error && String(error.message || '').includes('workspace_id')) {
+        const fb = await sb.from('transactions').select('*').order('created_at', { ascending: true });
+        data = fb.data; error = fb.error;
+      }
       if (error) {
         setSyncStatus('Erro ao sincronizar: ' + error.message, true);
         renderDueDateAlerts();
@@ -1086,6 +1111,67 @@
       } catch (err) {
         showToast('Erro ao ler backup: ' + err.message);
       }
+    }
+
+    async function addPersonFromAjustes() {
+      const inp = document.getElementById('new-person-input');
+      const name = (inp?.value || '').trim();
+      if (!name) return;
+      const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'pessoa';
+      const id = `${slug}_${Date.now().toString(36).slice(-4)}`;
+      const colors = ['violet', 'amber', 'indigo', 'emerald'];
+      state.people.push({ id, name, color: colors[state.people.length % colors.length], note: 'Contas · 2027+', locked: false });
+      inp.value = '';
+      saveState();
+      await saveSharedState(true);
+      render();
+      showToast('✓ Pessoa adicionada');
+    }
+
+    async function deletePersonFromAjustes(personId) {
+      if (!isAdmin()) return;
+      const p = (state.people || []).find((x) => x.id === personId);
+      if (!p) return;
+      if (!confirm(`Apagar "${p.name}" e todas as contas vinculadas a ela neste espaço?`)) return;
+      try {
+        const wsId = currentProfile?.workspace_id || currentProfile?.id;
+        let q = sb.from('transactions').delete().eq('owner_role', personId);
+        if (wsId) q = q.eq('workspace_id', wsId);
+        await q;
+      } catch {}
+      state.people = (state.people || []).filter((x) => x.id !== personId);
+      state.personItems = (state.personItems || []).filter((x) => x.personId !== personId);
+      state.personLoans = (state.personLoans || []).filter((x) => x.personId !== personId);
+      if (state.activePersonId === personId) state.activePersonId = state.people[0]?.id || '';
+      saveState();
+      await saveSharedState(true);
+      render();
+      showToast('✓ Pessoa apagada');
+    }
+
+    async function deleteMyAccount() {
+      if (!currentProfile) return;
+      if (!confirm('Tem certeza que deseja APAGAR sua conta e todos os seus dados? Essa ação não pode ser desfeita.')) return;
+      const uid = currentProfile.id;
+      const wsId = currentProfile.workspace_id || uid;
+      try {
+        // Tenta usar a função RPC segura (criada via SQL no Supabase)
+        const { error: rpcErr } = await sb.rpc('delete_my_account');
+        if (rpcErr) {
+          // Fallback: remove dados do workspace e perfil diretamente
+          await sb.from('transactions').delete().eq('workspace_id', wsId);
+          await sb.from('app_shared_state').delete().eq('workspace_id', wsId);
+          await sb.from('profiles').delete().eq('id', uid);
+        }
+      } catch {}
+      localStorage.removeItem(getStorageKey());
+      await sb.auth.signOut();
+      currentProfile = null;
+      if (realtimeChannel) sb.removeChannel(realtimeChannel);
+      closeProfileModal();
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      showToast('✓ Conta apagada');
     }
 
     async function addCategoryFromAjustes() {
@@ -1725,6 +1811,22 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
               <div class="mt-2 flex gap-2">
                 <input id="wa-phone-input" type="tel" value="${state.whatsappNumber || '5517991852406'}" placeholder="5517991852406" class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500" />
                 <button type="button" onclick="state.whatsappNumber = document.getElementById('wa-phone-input').value.trim(); saveState(); saveSharedState(); showToast('✓ WhatsApp salvo');" class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700">Salvar</button>
+              </div>
+            </div>
+            <div class="mb-4 border-b border-slate-100 pb-4">
+              <h2 class="text-sm font-extrabold text-slate-900">👥 Pessoas / Usuários do meu espaço</h2>
+              <p class="mt-0.5 text-xs text-slate-500">Adicione ou apague pessoas que você gerencia neste painel.</p>
+              <div class="mt-2.5 flex gap-2">
+                <input id="new-person-input" type="text" placeholder="Nome da nova pessoa..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-violet-500" />
+                <button type="button" onclick="addPersonFromAjustes()" class="rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-violet-700">+ Adicionar</button>
+              </div>
+              <div class="mt-3 space-y-2">
+                ${(state.people || []).map((p) => `
+                  <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <span class="text-xs font-bold text-slate-800">👤 ${p.name}</span>
+                    <button type="button" onclick="deletePersonFromAjustes('${p.id}')" class="rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">🗑️ Apagar</button>
+                  </div>
+                `).join('') || '<p class="text-xs text-slate-400">Nenhuma pessoa cadastrada ainda.</p>'}
               </div>
             </div>
             <h2 class="text-sm font-extrabold text-slate-900">Bancos / Categorias</h2>
@@ -2425,7 +2527,7 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
     document.getElementById('btn-reset').addEventListener('click', () => { const m = document.getElementById('modal-reset'); m.classList.remove('hidden'); m.classList.add('flex'); });
     document.getElementById('cancel-reset').addEventListener('click', () => { const m = document.getElementById('modal-reset'); m.classList.add('hidden'); m.classList.remove('flex'); });
     document.getElementById('confirm-reset').addEventListener('click', async () => {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(getStorageKey());
       state = createInitialState();
       const m = document.getElementById('modal-reset'); m.classList.add('hidden'); m.classList.remove('flex');
       await loadSharedState();
@@ -2519,8 +2621,6 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
         return;
       }
       if (data?.user) {
-        const safeSlug = (username || nome || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
-        const autoRole = safeSlug + '_' + String(data.user.id).slice(0, 4);
         try {
           await sb.from('profiles').upsert({
             id: data.user.id,
@@ -2528,7 +2628,8 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
             username,
             phone,
             email,
-            role: autoRole
+            role: 'admin',
+            workspace_id: data.user.id
           }, { onConflict: 'id' });
         } catch {}
       }
@@ -2572,24 +2673,23 @@ ALTER TABLE public.transactions ADD CONSTRAINT transactions_status_check CHECK (
       // Se o usuário acabou de criar conta e ainda não tem linha em profiles, cria automaticamente
       if (!profile) {
         const meta = user.user_metadata || {};
-        const fallbackName = meta.nome || user.email?.split('@')[0] || 'Novo Usuário';
-        const slugBase = String(meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
-        const newRole = slugBase + '_' + String(user.id).slice(0, 4);
+        const fallbackName = meta.nome || user.email?.split('@')[0] || 'Novo Administrador';
+        const slugBase = String(meta.username || fallbackName).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'admin';
         const newProfile = {
           id: user.id,
           nome: fallbackName,
           username: meta.username || slugBase,
           phone: meta.phone || '',
           email: user.email || '',
-          role: newRole
+          role: 'admin',
+          workspace_id: user.id
         };
         const { data: inserted } = await sb.from('profiles').upsert(newProfile, { onConflict: 'id' }).select().maybeSingle();
         profile = inserted || newProfile;
       }
-      if (!profile.role || profile.role === 'user') {
-        const slugBase = String(profile.username || profile.nome || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
-        profile.role = slugBase + '_' + String(user.id).slice(0, 4);
-        try { await sb.from('profiles').update({ role: profile.role }).eq('id', user.id); } catch {}
+      if (!profile.workspace_id) {
+        profile.workspace_id = profile.role === 'admin' ? user.id : user.id;
+        try { await sb.from('profiles').update({ workspace_id: profile.workspace_id }).eq('id', user.id); } catch {}
       }
       currentProfile = profile;
       document.getElementById('auth-screen').classList.add('hidden');
