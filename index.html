@@ -4236,9 +4236,35 @@ ${content}
         const { data: inserted } = await sb.from('profiles').upsert(newProfile, { onConflict: 'id' }).select().maybeSingle();
         profile = inserted || newProfile;
       }
-      // Se for conta de suporte, redireciona automaticamente para a Central de Suporte
-      if (profile.role === 'support') {
+      // Se for conta de suporte E também tiver permissão financeira SaaS, mostra tela de escolha
+      const isSupport = profile.role === 'support' || profile.platform_role === 'support';
+      const isFinance = ['platform_admin', 'finance_admin'].includes(profile.platform_role);
+      if (isSupport && isFinance) {
+        const modal = document.getElementById('modal-panel-choice');
+        const sub = document.getElementById('panel-choice-subtitle');
+        if (sub) sub.textContent = `Logado como ${profile.nome || profile.email}. Escolha o destino:`;
+        const logoutChoiceBtn = document.getElementById('btn-panel-choice-logout');
+        if (logoutChoiceBtn) {
+          logoutChoiceBtn.onclick = async () => {
+            await sb.auth.signOut();
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+          };
+        }
+        if (modal) {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+        return;
+      }
+      // Se for somente suporte, redireciona automaticamente para a Central de Suporte
+      if (isSupport) {
         window.location.replace('suporte.html');
+        return;
+      }
+      // Se for somente financeiro SaaS (sem role support), redireciona para o Financeiro SaaS
+      if (isFinance) {
+        window.location.replace('financeiro-saas.html');
         return;
       }
       if (!profile.workspace_id) {
@@ -5110,5 +5136,29 @@ ${content}
     });
   }
 </script>
+
+<div id="modal-panel-choice" class="modal-backdrop fixed inset-0 z-[95] hidden items-center justify-center p-4">
+  <div class="w-full max-w-sm rounded-3xl border border-white/20 bg-white p-6 shadow-2xl">
+    <div class="mb-4 text-center">
+      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-2xl text-white shadow-lg">
+        🐱
+      </div>
+      <h2 class="text-lg font-extrabold text-slate-900">Qual painel você quer abrir?</h2>
+      <p id="panel-choice-subtitle" class="mt-1 text-xs text-slate-500">Sua conta tem acesso ao Suporte e ao Financeiro SaaS.</p>
+    </div>
+    <div class="space-y-2.5">
+      <a href="suporte.html" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-indigo-700 active:scale-[0.98]">
+        <span>🛠️</span><span>Abrir Central de Suporte</span>
+      </a>
+      <a href="financeiro-saas.html" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-emerald-700 active:scale-[0.98]">
+        <span>💰</span><span>Abrir Financeiro SaaS</span>
+      </a>
+      <button type="button" id="btn-panel-choice-logout" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100">
+        Sair da conta
+      </button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
