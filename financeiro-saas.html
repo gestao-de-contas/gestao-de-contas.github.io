@@ -350,6 +350,11 @@ function renderFinanceTab() {
 
   if (finState.tab === 'overview') {
     const m = computeOverviewMetrics();
+    const activeByPlanList = [
+      { id: 'start', label: 'Start', count: m.activeByPlan.start, rev: m.byPlan.start, cnt: m.byPlanCount.start },
+      { id: 'plus', label: 'Plus', count: m.activeByPlan.plus, rev: m.byPlan.plus, cnt: m.byPlanCount.plus },
+      { id: 'black', label: 'Black', count: m.activeByPlan.black, rev: m.byPlan.black, cnt: m.byPlanCount.black }
+    ];
     box.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3.5">
         <div class="flex flex-wrap items-center gap-1.5">
@@ -357,18 +362,87 @@ function renderFinanceTab() {
             { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' }, { id: '30d', label: '30 dias' },
             { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' }, { id: 'all', label: 'Tudo' }, { id: 'custom', label: 'Personalizado' }
           ].map((f) => `<button type="button" onclick="finState.periodFilter='${f.id}'; renderFinanceTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${finState.periodFilter === f.id ? 'bg-violet-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${f.label}</button>`).join('')}
+          ${finState.periodFilter === 'custom' ? `
+            <input type="date" value="${esc(finState.customStart)}" onchange="finState.customStart=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+            <input type="date" value="${esc(finState.customEnd)}" onchange="finState.customEnd=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+          ` : ''}
         </div>
-        <span class="text-[11px] text-slate-400">Filtro ativo: <strong class="text-slate-200">${esc(m.range.label)}</strong></span>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] text-slate-400">Período: <strong class="text-slate-200">${esc(m.range.label)}</strong></span>
+          <button type="button" onclick="refreshAllFinance()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700">↻</button>
+        </div>
       </div>
+
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido hoje</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revToday)}</p></div>
         <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido no mês</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revMonth)}</p></div>
         <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4"><p class="text-[11px] text-violet-300">Faturamento recebido no ano</p><p class="mt-1 text-2xl font-extrabold text-violet-300">${brl(m.revYear)}</p></div>
         <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-4"><p class="text-[11px] text-amber-300">Pagamentos pendentes</p><p class="mt-1 text-2xl font-extrabold text-amber-300">${m.pendingCount}</p><p class="mt-1 text-[10px] text-amber-200/80">Valor em aberto: <strong>${brl(m.pendingTotal)}</strong></p></div>
       </div>
+
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Total de clientes</p><p class="mt-1 text-xl font-extrabold text-white">${m.totalClients}</p></div>
+        <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Em período de teste</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${m.trialing}</p></div>
+        <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Assinaturas ativas</p><p class="mt-1 text-xl font-extrabold text-emerald-300">${m.active}</p></div>
+        <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Vencidas / Suspensas</p><p class="mt-1 text-xl font-extrabold text-amber-300">${m.pastDue}</p></div>
+        <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Canceladas</p><p class="mt-1 text-xl font-extrabold text-rose-300">${m.canceled}</p></div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        ${activeByPlanList.map((p) => `
+          <div class="rounded-2xl border border-white/10 bg-slate-900 p-4 flex items-center justify-between">
+            <div><p class="text-[11px] uppercase font-bold text-violet-300">Plano ${p.label}</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${brl(p.rev)}</p><p class="text-[10px] text-slate-400">${p.cnt} aprovados no período</p></div>
+            <span class="rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-200">${p.count} ativos</span>
+          </div>
+        `).join('')}
+      </div>
+
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div class="rounded-3xl border border-white/10 bg-slate-900 p-5 lg:col-span-2"><h2 class="text-sm font-extrabold text-white">Faturamento Mensal (${new Date().getFullYear()})</h2><div class="mt-3 h-56"><canvas id="chart-monthly-revenue"></canvas></div></div>
         <div class="rounded-3xl border border-white/10 bg-slate-900 p-5"><h2 class="text-sm font-extrabold text-white">Distribuição dos Planos</h2><div class="mt-3 h-56"><canvas id="chart-plans-dist"></canvas></div></div>
+      </div>
+
+      ${(m.problemPayments.length || m.expiringSoon.length) ? `
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div class="rounded-3xl border border-rose-500/30 bg-rose-500/10 p-4 space-y-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-300">⚠️ Alertas Administrativos (${m.problemPayments.length})</h3>
+            ${m.problemPayments.length ? m.problemPayments.slice(0, 5).map((p) => `
+              <button type="button" onclick="switchFinanceTab('payments'); openPaymentDrawer('${esc(p.id)}');" class="w-full text-left rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs hover:bg-slate-900 flex justify-between items-center">
+                <span><strong class="text-white">${esc(getPaymentClientInfo(p).name)}</strong> · ${brl(p.amount_brl)}</span>
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span>
+              </button>
+            `).join('') : '<p class="text-[11px] text-slate-400">Sem falhas ou problemas de ativação no período.</p>'}
+          </div>
+          <div class="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">⏳ Próximos Vencimentos (${m.expiringSoon.length})</h3>
+            ${m.expiringSoon.length ? m.expiringSoon.slice(0, 5).map((c) => `
+              <button type="button" onclick="switchFinanceTab('clients'); openClientDrawer('${esc(c.workspace_id)}');" class="w-full text-left rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs hover:bg-slate-900 flex justify-between items-center">
+                <span><strong class="text-white">${esc(c.admin_name || c.admin_email)}</strong> · <span class="uppercase text-violet-300">${esc(c.plan_id)}</span></span>
+                <span class="text-[11px] text-amber-200">${new Date(c.current_period_end).toLocaleDateString('pt-BR')}</span>
+              </button>
+            `).join('') : '<p class="text-[11px] text-slate-400">Nenhum vencimento próximo.</p>'}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
+        <div class="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
+          <h3 class="font-extrabold text-white">Últimos Pagamentos (${m.recentPayments.length})</h3>
+          <button type="button" onclick="switchFinanceTab('payments')" class="text-[11px] font-bold text-violet-300 hover:underline">Ver todos →</button>
+        </div>
+        ${m.recentPayments.length ? `
+          <div class="divide-y divide-white/5 text-xs">
+            ${m.recentPayments.map((p) => {
+              const info = getPaymentClientInfo(p);
+              return `
+                <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/40 cursor-pointer" onclick="switchFinanceTab('payments'); openPaymentDrawer('${esc(p.id)}');">
+                  <div><p class="font-bold text-white">${esc(info.name)} <span class="text-[10px] uppercase text-violet-300">(${esc(p.plan_id || '—')})</span></p><p class="text-[10px] text-slate-400">${new Date(p.created_at).toLocaleString('pt-BR')} · ${esc(getPaymentMethodLabel(p.payment_method))}</p></div>
+                  <div class="flex items-center gap-2"><span class="font-extrabold text-white">${brl(p.amount_brl)}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '<div class="p-6 text-center text-xs text-slate-400">Nenhum pagamento encontrado no período selecionado.</div>'}
       </div>
     `;
     renderOverviewCharts(m);
@@ -572,6 +646,7 @@ function renderClientsTab() {
   const f = finState.clientFilters;
   const all = finState.clients;
   const filtered = getFilteredClients();
+
   box.innerHTML = `
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Admins cadastrados</p><p class="mt-1 text-xl font-extrabold text-white">${all.length}</p></div>
@@ -581,15 +656,77 @@ function renderClientsTab() {
       <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Cancelados</p><p class="mt-1 text-xl font-extrabold text-rose-300">${all.filter((c) => c.status === 'canceled').length}</p></div>
       <div class="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3.5"><p class="text-[11px] text-rose-200">Com alertas</p><p class="mt-1 text-xl font-extrabold text-rose-200">${all.filter((c) => getClientAlertFlags(c, now).length > 0).length}</p></div>
     </div>
+
     <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
-      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-4">
+      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-5">
         <input type="text" value="${esc(f.search)}" oninput="finState.clientFilters.search=this.value; renderClientsTab();" placeholder="Buscar por nome, e-mail ou ID..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
-        <select onchange="finState.clientFilters.plan=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="all">Todos os planos</option><option value="start">Start</option><option value="plus">Plus</option><option value="black">Black</option></select>
-        <select onchange="finState.clientFilters.sortBy=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="created_desc">Cadastro (mais recentes)</option><option value="due_asc">Vencimento (mais próximos)</option></select>
+        <select onchange="finState.clientFilters.plan=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.plan==='all'?'selected':''}>Todos os planos</option>
+          <option value="start" ${f.plan==='start'?'selected':''}>Start</option>
+          <option value="plus" ${f.plan==='plus'?'selected':''}>Plus</option>
+          <option value="black" ${f.plan==='black'?'selected':''}>Black</option>
+        </select>
+        <select onchange="finState.clientFilters.status=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.status==='all'?'selected':''}>Todos os status</option>
+          <option value="active" ${f.status==='active'?'selected':''}>Ativos</option>
+          <option value="trialing" ${f.status==='trialing'?'selected':''}>Teste gratuito</option>
+          <option value="expired_group" ${f.status==='expired_group'?'selected':''}>Vencidos / Suspensos</option>
+          <option value="canceled" ${f.status==='canceled'?'selected':''}>Cancelados</option>
+        </select>
+        <select onchange="finState.clientFilters.sortBy=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="created_desc" ${f.sortBy==='created_desc'?'selected':''}>Cadastro (mais recentes)</option>
+          <option value="created_asc" ${f.sortBy==='created_asc'?'selected':''}>Cadastro (mais antigos)</option>
+          <option value="due_asc" ${f.sortBy==='due_asc'?'selected':''}>Vencimento (mais próximos)</option>
+          <option value="due_desc" ${f.sortBy==='due_desc'?'selected':''}>Vencimento (mais distantes)</option>
+        </select>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex flex-wrap gap-1.5">
+          ${[
+            { id: 'all', label: 'Todos alertas' }, { id: 'expired', label: 'Vencidos' }, { id: 'expiring', label: 'Vencendo (7d)' },
+            { id: 'pending_pay', label: 'Pag. pendente' }, { id: 'rejected_pay', label: 'Recusado' }, { id: 'activation_issue', label: 'Falha ativação' }
+          ].map((al) => `<button type="button" onclick="finState.clientFilters.alert='${al.id}'; renderClientsTab();" class="rounded-xl px-2.5 py-1 font-bold ${f.alert===al.id?'bg-rose-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${al.label}</button>`).join('')}
+        </div>
+        <span class="text-slate-400">Convidados não são contabilizados como clientes pagantes</span>
       </div>
     </div>
+
     <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      ${filtered.length ? `<table class="w-full text-left text-xs"><thead class="bg-slate-950/80 text-[10px] uppercase text-slate-400"><tr><th class="px-4 py-3">Cliente</th><th class="px-4 py-3">Plano</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Ficha</th></tr></thead><tbody class="divide-y divide-white/5">${filtered.map((c) => `<tr class="hover:bg-slate-800/50 cursor-pointer" onclick="openClientDrawer('${esc(c.workspace_id)}')"><td class="px-4 py-3"><p class="font-bold text-white">${esc(c.admin_name)}</p><p class="text-[11px] text-slate-400">${esc(c.admin_email)}</p></td><td class="px-4 py-3 uppercase text-violet-300">${esc(c.plan_id)}</td><td class="px-4 py-3">${esc(c.status)}</td><td class="px-4 py-3 text-right"><button type="button" class="rounded-xl bg-violet-600/20 px-3 py-1 text-[11px] font-bold text-violet-200">Abrir</button></td></tr>`).join('')}</tbody></table>` : '<div class="p-8 text-center text-xs text-slate-400">Nenhum cliente encontrado.</div>'}
+      ${filtered.length ? `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-950/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Administrador / ID</th>
+                <th class="px-4 py-3">Cadastro</th>
+                <th class="px-4 py-3">Plano / Modalidade</th>
+                <th class="px-4 py-3">Valor</th>
+                <th class="px-4 py-3">Início / Vencimento</th>
+                <th class="px-4 py-3">Status / Alertas</th>
+                <th class="px-4 py-3 text-right">Ficha</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">
+              ${filtered.map((c) => {
+                const val = getClientContractedValue(c);
+                const cycle = String(c.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal';
+                const flags = getClientAlertFlags(c, now);
+                return `
+                  <tr class="hover:bg-slate-800/50 transition cursor-pointer" onclick="openClientDrawer('${esc(c.workspace_id)}')">
+                    <td class="px-4 py-3"><p class="font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</p><p class="text-[11px] text-slate-400">${esc(c.admin_email || '—')}</p><p class="text-[10px] font-mono text-slate-500">${esc(c.workspace_id)}</p></td>
+                    <td class="px-4 py-3 text-[11px] text-slate-300">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</td>
+                    <td class="px-4 py-3"><span class="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-bold uppercase text-violet-300">${esc(c.plan_id || '—')}</span><p class="mt-1 text-[11px] text-slate-400">${cycle}</p></td>
+                    <td class="px-4 py-3 font-bold text-emerald-300">${val !== null ? brl(val) : '—'}</td>
+                    <td class="px-4 py-3 text-[11px] text-slate-300"><p>Início: ${c.current_period_start ? new Date(c.current_period_start).toLocaleDateString('pt-BR') : '—'}</p><p class="text-slate-400">Venc.: ${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</p></td>
+                    <td class="px-4 py-3"><span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(c.status)}">${esc(c.status || '—')}</span>${flags.length ? `<div class="mt-1 flex flex-wrap gap-1">${flags.map((fl) => `<span class="rounded-full bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-200">${esc(fl.label)}</span>`).join('')}</div>` : ''}</td>
+                    <td class="px-4 py-3 text-right"><button type="button" onclick="event.stopPropagation(); openClientDrawer('${esc(c.workspace_id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1.5 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Abrir</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '<div class="p-8 text-center text-xs text-slate-400">Nenhum cliente encontrado com os filtros atuais.</div>'}
     </div>
   `;
 }
@@ -608,8 +745,111 @@ function renderClientDrawer() {
   const body = document.getElementById('client-drawer-body');
   const c = finState.clients.find((x) => x.workspace_id === finState.selectedClientId);
   if (!drawer || !body || !c) return;
+
+  const wid = c.workspace_id;
+  const guests = finState.clientGuests[wid] || [];
+  const notes = finState.clientNotes[wid] || [];
+  const clientPayments = finState.payments.filter((p) => p.workspace_id === wid);
+  const clientAudit = finState.auditLogs.filter((a) => a.target_id === wid);
+  const limitPeople = getClientPlanLimit(c.plan_id);
+  const contractedVal = getClientContractedValue(c);
+  const cycleVal = String(c.billing_cycle || 'monthly').toLowerCase();
+  const dueDateStr = c.current_period_end ? new Date(c.current_period_end).toISOString().slice(0, 10) : '';
+
   drawer.classList.remove('hidden');
-  body.innerHTML = `<div class="flex justify-between items-start border-b border-white/10 pb-3"><div><h2 class="text-lg font-extrabold text-white">${esc(c.admin_name)}</h2><p class="text-xs text-slate-400">${esc(c.admin_email)} · ${esc(c.workspace_id)}</p></div><button type="button" onclick="closeClientDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300">✕ Fechar</button></div><p class="text-xs text-slate-300">Plano: <strong class="uppercase text-violet-300">${esc(c.plan_id)}</strong> · Status: <strong>${esc(c.status)}</strong></p>`;
+  body.innerHTML = `
+    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div><span class="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-violet-300">Ficha do Cliente</span><h2 class="mt-1 text-lg font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</h2><p class="text-xs text-slate-400">${esc(c.admin_email || '—')} · ID: <span class="font-mono text-slate-300">${esc(wid)}</span></p></div>
+      <button type="button" onclick="closeClientDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Dados Cadastrais e Assinatura</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <div><span class="text-slate-500">Cadastro:</span> <span class="text-slate-200">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</span></div>
+        <div><span class="text-slate-500">Plano:</span> <strong class="uppercase text-violet-300">${esc(c.plan_id || '—')}</strong></div>
+        <div><span class="text-slate-500">Modalidade:</span> <span class="text-slate-200">${cycleVal === 'yearly' ? 'Anual' : 'Mensal'}</span></div>
+        <div><span class="text-slate-500">Valor:</span> <strong class="text-emerald-300">${contractedVal !== null ? brl(contractedVal) : '—'}</strong></div>
+        <div><span class="text-slate-500">Status:</span> <strong class="text-white">${esc(c.status || '—')}</strong></div>
+        <div><span class="text-slate-500">Vencimento:</span> <span class="text-slate-200">${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</span></div>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Convidados Vinculados (${guests.length}${limitPeople != null ? ' / ' + limitPeople : ' / ilimitado'})</h3>
+      ${guests.length ? guests.map((g) => `<div class="rounded-xl bg-slate-900 px-3 py-2 flex justify-between"><span>${esc(g.email || 'Convidado')}</span><span class="text-slate-400">${esc(g.status || 'ativo')}</span></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum convidado vinculado ou consulta restrita por RLS.</p>'}
+    </div>
+
+    <div class="rounded-2xl border border-violet-500/30 bg-slate-950 p-4 space-y-3 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-violet-300">Ações Administrativas do Cliente</h3>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label class="text-slate-400">Plano<select id="cli-drawer-plan" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="start" ${c.plan_id==='start'?'selected':''}>Start</option><option value="plus" ${c.plan_id==='plus'?'selected':''}>Plus</option><option value="black" ${c.plan_id==='black'?'selected':''}>Black</option></select></label>
+        <label class="text-slate-400">Modalidade<select id="cli-drawer-cycle" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="monthly" ${cycleVal==='monthly'?'selected':''}>Mensal</option><option value="yearly" ${cycleVal==='yearly'?'selected':''}>Anual</option></select></label>
+        <label class="text-slate-400">Prorrogar (+dias)<input id="cli-drawer-days" type="number" min="0" placeholder="Ex: 7" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
+        <label class="text-slate-400">Corrigir vencimento<input id="cli-drawer-due-date" type="date" value="${dueDateStr}" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
+      </div>
+      <input id="cli-drawer-reason" type="text" placeholder="Motivo / justificativa (obrigatório)" class="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'update')" class="rounded-xl bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano / Prorrogar</button>
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'suspend')" class="rounded-xl bg-amber-600/20 px-3 py-2 font-bold text-amber-200 ring-1 ring-amber-500/40 hover:bg-amber-600 hover:text-white">Suspender</button>
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'reactivate')" class="rounded-xl bg-emerald-600/20 px-3 py-2 font-bold text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-600 hover:text-white">Reativar</button>
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'cancel')" class="rounded-xl bg-rose-600/20 px-3 py-2 font-bold text-rose-200 ring-1 ring-rose-500/40 hover:bg-rose-600 hover:text-white">Cancelar</button>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2.5 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Observações Administrativas</h3>
+      <div class="flex gap-2">
+        <input id="cli-drawer-note-input" type="text" placeholder="Adicionar observação interna..." class="flex-1 rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'note')" class="rounded-xl bg-slate-800 px-3.5 py-2 font-bold text-white hover:bg-slate-700">Salvar</button>
+      </div>
+      <div class="space-y-1.5">${notes.length ? notes.map((n) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="text-slate-200">${esc(n.note)}</p><p class="text-[10px] text-slate-500">Por ${esc(n.actor)} · ${n.created_at ? new Date(n.created_at).toLocaleString('pt-BR') : 'agora'}</p></div>`).join('') : '<p class="text-[11px] text-slate-500">Sem observações registradas.</p>'}</div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Histórico de Pagamentos (${clientPayments.length}) e Auditoria (${clientAudit.length})</h3>
+      ${clientPayments.slice(0, 5).map((p) => `<div class="rounded-xl bg-slate-900 p-2.5 flex justify-between"><span>${brl(p.amount_brl)} · ${esc(p.payment_method || 'pix')}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>`).join('')}
+      ${clientAudit.slice(0, 5).map((a) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="font-bold text-violet-300">${esc(a.action)}</p><p class="text-slate-300">${esc(a.reason || '')}</p><p class="text-[10px] text-slate-500">${new Date(a.created_at).toLocaleString('pt-BR')}</p></div>`).join('')}
+      ${(!clientPayments.length && !clientAudit.length) ? '<p class="text-[11px] text-slate-500">Sem histórico registrado para este cliente.</p>' : ''}
+    </div>
+  `;
+}
+
+function prepareClientAction(workspaceId, actionType) {
+  const c = finState.clients.find((x) => x.workspace_id === workspaceId);
+  if (!c) return;
+  const newPlan = document.getElementById('cli-drawer-plan')?.value || c.plan_id;
+  const newCycle = document.getElementById('cli-drawer-cycle')?.value || (c.billing_cycle || 'monthly');
+  let extendDays = parseInt(document.getElementById('cli-drawer-days')?.value || '0', 10) || 0;
+  const dueDateInput = (document.getElementById('cli-drawer-due-date')?.value || '').trim();
+  const reason = actionType === 'note'
+    ? (document.getElementById('cli-drawer-note-input')?.value || '').trim()
+    : (document.getElementById('cli-drawer-reason')?.value || '').trim();
+  if (!reason) { alert(actionType === 'note' ? 'Digite uma observação antes de salvar.' : 'Informe o motivo/justificativa da alteração.'); return; }
+  if (actionType === 'update' && dueDateInput && extendDays === 0 && c.current_period_end) {
+    const diff = Math.round((new Date(dueDateInput + 'T23:59:59') - new Date(c.current_period_end)) / (1000 * 60 * 60 * 24));
+    if (diff !== 0) extendDays = diff;
+  }
+  let nextStatus = c.status, actionLabel = 'Atualizar assinatura do cliente';
+  if (actionType === 'suspend') { nextStatus = 'suspended'; actionLabel = 'Suspender assinatura do cliente'; }
+  if (actionType === 'reactivate') { nextStatus = 'active'; actionLabel = 'Reativar assinatura do cliente'; }
+  if (actionType === 'cancel') { nextStatus = 'canceled'; actionLabel = 'Cancelar assinatura do cliente'; }
+  if (actionType === 'note') { actionLabel = 'Registrar observação administrativa'; }
+
+  const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
+  finState.pendingAdminAction = { source: 'client_drawer', workspaceId, actionType, newPlan, nextStatus, cycle: newCycle, extendDays, reason };
+
+  const modal = document.getElementById('admin-confirm-modal');
+  const content = document.getElementById('admin-confirm-content');
+  if (!modal || !content) return;
+  content.innerHTML = `
+    <p><strong>Ação:</strong> ${esc(actionLabel)}</p>
+    <p><strong>Cliente:</strong> ${esc(c.admin_name)} (${esc(workspaceId)})</p>
+    <p><strong>Responsável:</strong> ${esc(actorLabel)}</p>
+    <p><strong>Data/Hora:</strong> ${esc(new Date().toLocaleString('pt-BR'))}</p>
+    <p><strong>Motivo:</strong> ${esc(reason)}</p>
+  `;
+  modal.classList.remove('hidden');
 }
 
 function closeConfirmModal() {
