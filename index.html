@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Gatão de Contas</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1194,6 +1195,160 @@
       showToast(toDelete.length > 1 ? `✓ ${toDelete.length} parcelas excluídas` : 'Item excluído');
     }
 
+    const GOOGLE_DRIVE_DEFAULT_CLIENT_ID = '41599657740-ucst8ec29djkto0jpp7uiu8n6he34doa.apps.googleusercontent.com';
+    const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+    const GOOGLE_DRIVE_FILE_NAME = 'backup-gestao-de-contas.json';
+    let gdriveAccessToken = '';
+    let gdriveTokenExpiry = 0;
+
+    function getGoogleDriveClientId() {
+      return (localStorage.getItem('gdrive_client_id_2027') || GOOGLE_DRIVE_DEFAULT_CLIENT_ID || '').trim();
+    }
+    function getGoogleDriveStatusText() {
+      const cid = getGoogleDriveClientId();
+      if (gdriveAccessToken && Date.now() < gdriveTokenExpiry) return 'Conectado ao Google Drive pronto para salvar/restaurar.';
+      if (cid) return 'Client ID configurado. Toque em Conectar Google Drive para autorizar.';
+      return 'Salva no seu Drive via OAuth (configure o Client ID abaixo ou use Compartilhar Backup).';
+    }
+    function saveGoogleDriveClientId() {
+      const inp = document.getElementById('gdrive-client-id-input');
+      const val = (inp?.value || '').trim();
+      localStorage.setItem('gdrive_client_id_2027', val);
+      const st = document.getElementById('gdrive-status-text');
+      if (st) st.textContent = getGoogleDriveStatusText();
+      showToast(val ? '✓ Client ID do Google Drive salvo' : 'Client ID limpo');
+    }
+    function buildBackupPayload() {
+      return {
+        app: 'Gestão de Contas',
+        exportedAt: new Date().toISOString(),
+        version: APP_VERSION,
+        state: {
+          categories: state.categories || [],
+          people: state.people || [],
+          mesItems: state.mesItems || [],
+          personItems: state.personItems || [],
+          personLoans: state.personLoans || []
+        }
+      };
+    }
+    async function shareBackupJson() {
+      const jsonStr = JSON.stringify(buildBackupPayload(), null, 2);
+      const fileName = `backup-gestao-contas-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([jsonStr], fileName, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'Backup Gestão de Contas', text: 'Cópia de segurança em JSON' });
+          showToast('✓ Backup compartilhado');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      exportBackupJson();
+      showToast('Arquivo baixado — abra o Drive/Arquivos para enviar');
+    }
+    function requestGoogleDriveToken() {
+      return new Promise((resolve, reject) => {
+        const clientId = getGoogleDriveClientId();
+        if (!clientId) {
+          reject(new Error('Configure o Client ID do Google Cloud em Ajustes (ou use Compartilhar Backup).'));
+          return;
+        }
+        if (!window.google?.accounts?.oauth2) {
+          reject(new Error('Serviço do Google não carregou. Recarregue a página.'));
+          return;
+        }
+        const tokenClient = window.google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: GOOGLE_DRIVE_SCOPE,
+          callback: (resp) => {
+            if (resp?.error) {
+              reject(new Error(resp.error_description || resp.error));
+              return;
+            }
+            gdriveAccessToken = resp.access_token;
+            gdriveTokenExpiry = Date.now() + (Number(resp.expires_in || 3500) * 1000);
+            const st = document.getElementById('gdrive-status-text');
+            if (st) st.textContent = getGoogleDriveStatusText();
+            resolve(gdriveAccessToken);
+          }
+        });
+        tokenClient.requestAccessToken({ prompt: gdriveAccessToken ? '' : 'consent' });
+      });
+    }
+    async function connectGoogleDrive() {
+      try {
+        await requestGoogleDriveToken();
+        showToast('✓ Google Drive conectado!');
+        if (state.activeTab === 'ajustes') render();
+      } catch (err) {
+        alert('Google Drive: ' + err.message);
+      }
+    }
+    async function findExistingDriveBackupFile(token) {
+      const q = encodeURIComponent(`name='${GOOGLE_DRIVE_FILE_NAME}' and trashed=false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) throw new Error('Falha ao consultar arquivos no Google Drive.');
+      const data = await res.json();
+      return (data.files && data.files[0]) || null;
+    }
+    async function saveBackupToGoogleDrive() {
+      if (!isAdmin()) return;
+      try {
+        const token = (gdriveAccessToken && Date.now() < gdriveTokenExpiry) ? gdriveAccessToken : await requestGoogleDriveToken();
+        const existing = await findExistingDriveBackupFile(token);
+        const content = JSON.stringify(buildBackupPayload(), null, 2);
+        const boundary = '-------gatao_backup_boundary';
+        const metadata = existing ? { mimeType: 'application/json' } : { name: GOOGLE_DRIVE_FILE_NAME, mimeType: 'application/json' };
+        const body =
+          `--${boundary}
+Content-Type: application/json; charset=UTF-8
+
+${JSON.stringify(metadata)}
+` +
+          `--${boundary}
+Content-Type: application/json
+
+${content}
+--${boundary}--`;
+        const url = existing
+          ? `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=multipart`
+          : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+        const method = existing ? 'PATCH' : 'POST';
+        const res = await fetch(url, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+          body
+        });
+        if (!res.ok) throw new Error('Erro ao enviar backup para o Google Drive.');
+        showToast('✓ Backup salvo no Google Drive!');
+      } catch (err) {
+        alert('Erro no Google Drive: ' + err.message);
+      }
+    }
+    async function restoreBackupFromGoogleDrive() {
+      if (!isAdmin()) return;
+      try {
+        const token = (gdriveAccessToken && Date.now() < gdriveTokenExpiry) ? gdriveAccessToken : await requestGoogleDriveToken();
+        const existing = await findExistingDriveBackupFile(token);
+        if (!existing) {
+          alert('Nenhum arquivo de backup encontrado no seu Google Drive.');
+          return;
+        }
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) throw new Error('Erro ao baixar backup do Google Drive.');
+        const text = await res.text();
+        const file = new File([text], GOOGLE_DRIVE_FILE_NAME, { type: 'application/json' });
+        await importBackupJson(file);
+      } catch (err) {
+        alert('Erro ao restaurar do Drive: ' + err.message);
+      }
+    }
     function exportBackupJson() {
       const payload = {
         app: 'Controle Financeiro 2027',
@@ -2341,14 +2496,34 @@
 
           <div class="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-soft">
             <h2 class="text-sm font-extrabold text-slate-900">Backup, Restauração e Limpeza</h2>
-            <p class="mt-1 text-xs text-slate-500">Baixe uma cópia de segurança, restaure uma versão anterior ou limpe dados específicos.</p>
+            <p class="mt-1 text-xs text-slate-500">Baixe uma cópia de segurança, envie para o Google Drive, restaure uma versão anterior ou limpe dados específicos.</p>
             <div class="mt-3 flex flex-wrap gap-2">
               <button type="button" onclick="exportBackupJson()" class="rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-violet-700">⬇️ Baixar Backup (.json)</button>
+              <button type="button" onclick="shareBackupJson()" class="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100">📤 Compartilhar Backup</button>
               <label class="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
                 <span>⬆️ Restaurar Backup (.json)</span>
                 <input type="file" accept=".json,application/json" class="hidden" onchange="importBackupJson(this.files[0]); this.value='';" />
               </label>
               <button type="button" onclick="openResetModal()" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-800 hover:bg-amber-100">🔄 Restaurar do Servidor</button>
+            </div>
+            <div class="mt-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-xs font-extrabold text-emerald-950">☁️ Google Drive (Conta Google)</p>
+                  <p id="gdrive-status-text" class="text-[11px] text-emerald-800/85">${getGoogleDriveStatusText()}</p>
+                </div>
+                <button type="button" onclick="connectGoogleDrive()" class="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700">
+                  ${gdriveAccessToken ? '✓ Reconectar Drive' : 'Conectar Google Drive'}
+                </button>
+              </div>
+              <div class="mt-2.5 flex flex-wrap gap-2">
+                <button type="button" onclick="saveBackupToGoogleDrive()" class="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800">☁️ Salvar Backup no Drive</button>
+                <button type="button" onclick="restoreBackupFromGoogleDrive()" class="rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50">📥 Restaurar do Drive</button>
+              </div>
+              <div class="mt-2.5 flex gap-2">
+                <input id="gdrive-client-id-input" type="text" value="${getGoogleDriveClientId()}" placeholder="Cole aqui o Client ID do Google Cloud (opcional)" class="flex-1 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-[11px] text-slate-800 outline-none focus:border-emerald-500" />
+                <button type="button" onclick="saveGoogleDriveClientId()" class="rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800">Salvar ID</button>
+              </div>
             </div>
             <div class="mt-4 border-t border-slate-100 pt-4">
               <h3 class="text-xs font-extrabold text-rose-700">🗑️ Limpar dados</h3>
