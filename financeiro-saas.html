@@ -374,16 +374,38 @@ function renderFinanceTab() {
 
   if (finState.tab === 'plans') {
     box.innerHTML = `
+      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-extrabold text-white">Gerenciar Planos (Etapa 5)</h2>
+          <p class="text-[11px] text-slate-400">Alterações salvas diretamente em <code class="text-violet-300">public.saas_plans</code> via RPC segura, com auditoria de valores anteriores e novos. Apenas um plano pode ficar em destaque por vez.</p>
+        </div>
+        <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-500/20">Exclusão protegida</span>
+      </div>
       <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
         ${finState.plans.map((pl) => `
-          <div class="rounded-2xl border border-white/10 bg-slate-900 p-4 space-y-2.5 text-xs">
-            <h3 class="text-sm font-extrabold text-violet-300">${esc(pl.name)} (${esc(pl.id)})</h3>
-            <label class="block text-slate-400">Mensal (R$)<input id="plan-m-${pl.id}" type="number" step="0.01" value="${pl.price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-            <label class="block text-slate-400">Anual (R$)<input id="plan-y-${pl.id}" type="number" step="0.01" value="${pl.yearly_price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-            <label class="block text-slate-400">Limite convidados<input id="plan-p-${pl.id}" type="number" value="${pl.max_people}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-            <label class="block text-slate-400">Limite lançamentos<input id="plan-t-${pl.id}" type="number" value="${pl.max_transactions ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-            <textarea id="plan-f-${pl.id}" rows="3" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('\n'))}</textarea>
-            <label class="flex items-center gap-1"><input id="plan-active-${pl.id}" type="checkbox" ${pl.is_active ? 'checked' : ''} /> Ativo</label>
+          <div class="rounded-2xl border ${pl.is_featured ? 'border-amber-400/50 ring-1 ring-amber-400/20' : 'border-white/10'} bg-slate-900 p-4 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-extrabold text-violet-300">${esc(pl.name)} <span class="text-[11px] font-mono text-slate-400">(${esc(pl.id)})</span></h3>
+              ${pl.is_featured ? '<span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">★ Destaque</span>' : ''}
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="col-span-2 block text-slate-400">Nome<input id="plan-name-${pl.id}" type="text" value="${esc(pl.name)}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Ordem<input id="plan-order-${pl.id}" type="number" min="0" value="${pl.sort_order ?? 0}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+            </div>
+            <label class="block text-slate-400">Descrição<textarea id="plan-desc-${pl.id}" rows="2" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc(pl.description || '')}</textarea></label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-slate-400">Mensal (R$)<input id="plan-m-${pl.id}" type="number" step="0.01" min="0" value="${pl.price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Anual (R$)<input id="plan-y-${pl.id}" type="number" step="0.01" min="0" value="${pl.yearly_price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-slate-400">Convidados (vazio = ilim.)<input id="plan-p-${pl.id}" type="number" min="0" value="${pl.max_people ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Lançam. (vazio = ilim.)<input id="plan-t-${pl.id}" type="number" min="0" value="${pl.max_transactions ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+            </div>
+            <label class="block text-slate-400">Recursos (1 por linha)<textarea id="plan-f-${pl.id}" rows="3" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('\n'))}</textarea></label>
+            <div class="flex flex-wrap items-center gap-4 pt-1">
+              <label class="flex items-center gap-1.5 text-slate-200"><input id="plan-active-${pl.id}" type="checkbox" ${pl.is_active ? 'checked' : ''} /> Ativo</label>
+              <label class="flex items-center gap-1.5 text-amber-300"><input id="plan-featured-${pl.id}" type="checkbox" ${pl.is_featured ? 'checked' : ''} /> Destaque / Recomendado</label>
+            </div>
             <input id="plan-reason-${pl.id}" type="text" placeholder="Motivo da alteração (obrigatório)" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" />
             <button type="button" onclick="savePlanConfig('${pl.id}')" class="w-full rounded-xl bg-violet-600 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano</button>
           </div>
@@ -401,18 +423,40 @@ function renderFinanceTab() {
 }
 
 async function savePlanConfig(planId) {
+  const newName = (document.getElementById('plan-name-' + planId)?.value || '').trim();
+  const newDesc = (document.getElementById('plan-desc-' + planId)?.value || '').trim();
+  const sortOrderRaw = document.getElementById('plan-order-' + planId)?.value.trim();
+  const newSortOrder = sortOrderRaw === '' ? null : parseInt(sortOrderRaw, 10);
   const priceM = parseFloat(document.getElementById('plan-m-' + planId).value);
   const priceY = parseFloat(document.getElementById('plan-y-' + planId).value);
-  const maxPeople = parseInt(document.getElementById('plan-p-' + planId).value, 10);
+  const rawPeople = document.getElementById('plan-p-' + planId).value.trim();
+  const maxPeople = rawPeople === '' ? null : parseInt(rawPeople, 10);
   const rawTx = document.getElementById('plan-t-' + planId).value.trim();
   const maxTx = rawTx === '' ? null : parseInt(rawTx, 10);
   const features = document.getElementById('plan-f-' + planId).value.split('\n').map((s) => s.trim()).filter(Boolean);
   const isActive = document.getElementById('plan-active-' + planId).checked;
+  const isFeatured = document.getElementById('plan-featured-' + planId).checked;
   const reason = (document.getElementById('plan-reason-' + planId).value || '').trim();
+
   if (!reason) { alert('Informe o motivo da alteração.'); return; }
+  if (isNaN(priceM) || priceM < 0) { alert('Preço mensal inválido.'); return; }
+  if (isNaN(priceY) || priceY < 0) { alert('Preço anual inválido.'); return; }
+  if (maxPeople !== null && (isNaN(maxPeople) || maxPeople < 0)) { alert('Limite de convidados inválido.'); return; }
+  if (maxTx !== null && (isNaN(maxTx) || maxTx < 0)) { alert('Limite de lançamentos inválido.'); return; }
+
   const { error } = await sb.rpc('saas_update_plan', {
-    target_plan_id: planId, new_price_brl: priceM, new_yearly_price_brl: priceY,
-    new_max_people: maxPeople, new_max_transactions: maxTx, new_features: features, new_is_active: isActive, reason
+    target_plan_id: planId,
+    new_price_brl: priceM,
+    new_yearly_price_brl: priceY,
+    new_max_people: maxPeople,
+    new_max_transactions: maxTx,
+    new_features: features,
+    new_is_active: isActive,
+    reason,
+    new_name: newName || null,
+    new_description: newDesc,
+    new_sort_order: newSortOrder,
+    new_is_featured: isFeatured
   });
   if (error) { alert('Erro: ' + error.message); return; }
   alert('Plano atualizado e registrado na auditoria!');
