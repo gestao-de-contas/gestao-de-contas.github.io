@@ -2,7 +2,9 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1e1b4b" />
+  <link rel="manifest" href="manifest.json" />
   <title>Central de Suporte — Gestão de Contas</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -90,7 +92,7 @@
         <div class="flex max-h-[72vh] flex-col rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
           <div class="mb-3 space-y-2.5">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-extrabold text-slate-900">Administradores</h2>
+              <h2 class="text-sm font-extrabold text-slate-900">Clientes / Admins</h2>
               <span id="threads-count-pill" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">0</span>
             </div>
             <input id="search-threads" type="text" oninput="renderThreads()" placeholder="Buscar por nome ou ID..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white" />
@@ -155,6 +157,12 @@
     let realtimeCh = null;
     let resolvedMap = {};
     try { resolvedMap = JSON.parse(localStorage.getItem('support_resolved_map') || '{}'); } catch {}
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -224,13 +232,34 @@
       showToast('✓ Conversa apagada');
     }
 
-    function toggleResolved() {
+    async function loadTicketStatuses() {
+      try {
+        const { data, error } = await sb.from('support_ticket_status').select('workspace_id, status');
+        if (!error && Array.isArray(data)) {
+          for (const row of data) {
+            resolvedMap[row.workspace_id] = row.status === 'resolved';
+          }
+          localStorage.setItem('support_resolved_map', JSON.stringify(resolvedMap));
+        }
+      } catch {}
+    }
+
+    async function toggleResolved() {
       if (!activeWorkspaceId) return;
-      resolvedMap[activeWorkspaceId] = !resolvedMap[activeWorkspaceId];
+      const next = !resolvedMap[activeWorkspaceId];
+      resolvedMap[activeWorkspaceId] = next;
       localStorage.setItem('support_resolved_map', JSON.stringify(resolvedMap));
+      try {
+        await sb.from('support_ticket_status').upsert({
+          workspace_id: activeWorkspaceId,
+          status: next ? 'resolved' : 'open',
+          updated_by: currentProfile?.id || null,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'workspace_id' });
+      } catch {}
       updateResolvedButton();
       renderThreads();
-      showToast(resolvedMap[activeWorkspaceId] ? '✓ Marcado como resolvido' : 'Chamado reaberto');
+      showToast(next ? '✓ Marcado como resolvido' : 'Chamado reaberto');
     }
 
     function updateResolvedButton() {
@@ -274,6 +303,7 @@
         return;
       }
       allMessages = data || [];
+      await loadTicketStatuses();
       renderThreads();
       renderChat();
     }
@@ -308,17 +338,18 @@
       }
       box.innerHTML = filtered.map((t) => {
         const isActive = t.workspace_id === activeWorkspaceId;
+        const wsSafe = escapeHtml(t.workspace_id);
         return `
-          <button type="button" onclick="selectThread('${t.workspace_id}')" class="w-full rounded-2xl border p-3 text-left transition ${isActive ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'}">
+          <button type="button" onclick="selectThread('${wsSafe}')" class="w-full rounded-2xl border p-3 text-left transition ${isActive ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'}">
             <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-xs font-extrabold text-slate-900">${t.name}</span>
+              <span class="truncate text-xs font-extrabold text-slate-900">${escapeHtml(t.name)}</span>
               <div class="flex shrink-0 items-center gap-1">
                 ${t.resolved ? '<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-extrabold text-emerald-700">Resolvido</span>' : ''}
                 ${t.unread > 0 ? `<span class="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white">${t.unread}</span>` : ''}
               </div>
             </div>
-            <p class="mt-1 truncate text-[11px] text-slate-600">${t.lastMsg.text || ''}</p>
-            <p class="mt-0.5 text-[10px] font-medium text-slate-400">${formatTime(t.lastMsg.created_at)} · ID: ${String(t.workspace_id).slice(0, 8)}</p>
+            <p class="mt-1 truncate text-[11px] text-slate-600">${escapeHtml(t.lastMsg.text || '')}</p>
+            <p class="mt-0.5 text-[10px] font-medium text-slate-400">${escapeHtml(formatTime(t.lastMsg.created_at))} · ID: ${escapeHtml(String(t.workspace_id).slice(0, 8))}</p>
           </button>
         `;
       }).join('');
@@ -366,10 +397,10 @@
           <div class="flex ${isSup ? 'justify-end' : 'justify-start'}">
             <div class="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${isSup ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-900'}">
               <div class="mb-0.5 flex items-center justify-between gap-3 text-[10px] font-bold ${isSup ? 'text-indigo-200' : 'text-slate-500'}">
-                <span>${isSup ? '🛠️ Suporte' : (m.sender_name || 'Administrador')}</span>
-                <span>${formatTime(m.created_at)}</span>
+                <span>${isSup ? '🛠️ Suporte' : escapeHtml(m.sender_name || 'Administrador')}</span>
+                <span>${escapeHtml(formatTime(m.created_at))}</span>
               </div>
-              <p class="whitespace-pre-wrap break-words">${m.text || ''}</p>
+              <p class="whitespace-pre-wrap break-words">${escapeHtml(m.text || '')}</p>
               ${isSup ? `<p class="mt-1 text-right text-[10px] font-bold ${m.read_by_admin ? 'text-emerald-200' : 'text-indigo-200/80'}">${m.read_by_admin ? '✓✓ Lido pelo admin' : '✓ Enviado'}</p>` : ''}
             </div>
           </div>
@@ -436,7 +467,8 @@
         return;
       }
       const { data: profile } = await sb.from('profiles').select('*').eq('id', data.user.id).maybeSingle();
-      if (!profile || profile.role !== 'support') {
+      const isAllowed = profile && (profile.role === 'support' || profile.platform_role === 'support' || profile.platform_role === 'platform_admin');
+      if (!isAllowed) {
         await sb.auth.signOut();
         errEl.textContent = 'Esta conta não tem permissão de suporte (role = support).';
         return;
@@ -451,10 +483,13 @@
     });
 
     (async function init() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
       const { data: { user } } = await sb.auth.getUser();
       if (!user) return;
       const { data: profile } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
-      if (profile && profile.role === 'support') {
+      if (profile && (profile.role === 'support' || profile.platform_role === 'support' || profile.platform_role === 'platform_admin')) {
         enterSupportShell(profile);
       }
     })();

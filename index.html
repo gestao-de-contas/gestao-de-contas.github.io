@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Gatão de Contas</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -37,6 +37,8 @@
     .pwd-eye { position: absolute; right: 0.65rem; display: flex; align-items: center; justify-content: center; color: #64748b; background: transparent; border: 0; cursor: pointer; padding: 0.25rem; border-radius: 0.5rem; }
     .pwd-eye:hover { color: #4f46e5; background: rgba(99, 102, 241, 0.08); }
   </style>
+  <meta name="theme-color" content="#1e1b4b" />
+  <link rel="manifest" href="manifest.json" />
 </head>
 <body class="min-h-screen overflow-x-hidden pb-28">
   <!-- Login -->
@@ -4515,5 +4517,82 @@ ${content}
       bootAuthenticatedSession();
     });
   </script>
+
+<script>
+  // --- Patch SaaS, PWA e Segurança XSS (não-destrutivo) ---
+  window.escapeHtml = window.escapeHtml || function (str) {
+    return String(str ?? '').replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
+
+  window.saasState = {
+    plans: [],
+    subscription: null,
+    payments: [],
+    loaded: false
+  };
+
+  window.loadSaasState = async function () {
+    try {
+      if (typeof sb === 'undefined' || !sb || typeof currentProfile === 'undefined' || !currentProfile) return;
+      const wsId = currentProfile.workspace_id || currentProfile.id;
+
+      const [plansRes, subRes, payRes] = await Promise.all([
+        sb.from('saas_plans').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+        sb.from('subscriptions').select('*').eq('workspace_id', wsId).maybeSingle(),
+        sb.from('billing_payments').select('*').eq('workspace_id', wsId).order('created_at', { ascending: false }).limit(20)
+      ]);
+
+      if (!plansRes.error && Array.isArray(plansRes.data)) window.saasState.plans = plansRes.data;
+      if (!subRes.error && subRes.data) window.saasState.subscription = subRes.data;
+      if (!payRes.error && Array.isArray(payRes.data)) window.saasState.payments = payRes.data;
+      window.saasState.loaded = true;
+
+      renderSaasTrialBanner();
+    } catch (e) {
+      console.warn('SaaS state indisponível (rode a migração SQL se ainda não executou):', e);
+    }
+  };
+
+  function renderSaasTrialBanner() {
+    const existing = document.getElementById('saas-trial-banner');
+    if (existing) existing.remove();
+    const sub = window.saasState.subscription;
+    if (!sub) return;
+
+    let msg = '';
+    let tone = 'bg-indigo-600 text-white';
+
+    if (sub.status === 'trialing' && sub.trial_ends_at) {
+      const daysLeft = Math.ceil((new Date(sub.trial_ends_at).getTime() - Date.now()) / 86400000);
+      if (daysLeft <= 0) {
+        msg = 'Seu período de teste de 7 dias terminou. Escolha um plano para continuar com acesso completo.';
+        tone = 'bg-rose-600 text-white';
+      } else if (daysLeft <= 3) {
+        msg = 'Seu teste grátis termina em ' + daysLeft + (daysLeft === 1 ? ' dia.' : ' dias.');
+        tone = 'bg-amber-500 text-white';
+      }
+    } else if (sub.status === 'past_due' || sub.status === 'expired' || sub.status === 'blocked') {
+      msg = 'Assinatura pendente ou expirada (' + window.escapeHtml(sub.status) + '). Regularize para liberar todos os recursos.';
+      tone = 'bg-rose-600 text-white';
+    }
+
+    if (!msg) return;
+    const banner = document.createElement('div');
+    banner.id = 'saas-trial-banner';
+    banner.className = 'fixed bottom-4 left-1/2 z-50 flex w-[92%] max-w-lg -translate-x-1/2 items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs font-bold shadow-xl ' + tone;
+    banner.innerHTML = '<span>' + window.escapeHtml(msg) + '</span>' +
+      '<button type="button" onclick="this.parentElement.remove()" class="rounded-lg bg-white/20 px-2 py-1 text-[11px] hover:bg-white/30">Fechar</button>';
+    document.body.appendChild(banner);
+  }
+</script>
+
 </body>
 </html>
