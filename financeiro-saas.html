@@ -62,6 +62,13 @@
     </div>
   </div>
 
+  <!-- Drawer / Painel Lateral de Detalhes do Pagamento (Etapa 4) -->
+  <div id="payment-detail-drawer" class="hidden fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs">
+    <div class="relative h-full w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-900 p-5 space-y-4">
+      <div id="payment-drawer-body" class="space-y-4"></div>
+    </div>
+  </div>
+
   <!-- Modal de Confirmação Obrigatória de Ação Administrativa -->
   <div id="admin-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
     <div class="w-full max-w-md rounded-3xl border border-white/15 bg-slate-900 p-5 space-y-4 text-xs">
@@ -325,7 +332,8 @@ async function refreshAllFinance() {
 function statusBadge(status) {
   const s = String(status || '').toLowerCase();
   if (s === 'approved' || s === 'active') return 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30';
-  if (s === 'pending' || s === 'in_process' || s === 'trialing') return 'bg-amber-500/15 text-amber-300 ring-amber-500/30';
+  if (s === 'pending' || s === 'in_process' || s === 'authorized' || s === 'trialing') return 'bg-amber-500/15 text-amber-300 ring-amber-500/30';
+  if (s === 'refunded' || s === 'charged_back') return 'bg-violet-500/15 text-violet-300 ring-violet-500/30';
   return 'bg-rose-500/15 text-rose-300 ring-rose-500/30';
 }
 
@@ -361,17 +369,7 @@ function renderFinanceTab() {
   }
 
   if (finState.tab === 'payments') {
-    const st = finState.paymentStatusFilter;
-    const list = finState.payments.filter((p) => st === 'all' || p.status === st);
-    box.innerHTML = `
-      <div class="flex flex-wrap gap-1.5">
-        ${['all', 'approved', 'pending', 'rejected', 'cancelled', 'refunded', 'charged_back'].map((s) => `<button type="button" onclick="finState.paymentStatusFilter='${s}'; renderFinanceTab();" class="rounded-xl px-3 py-1.5 text-xs font-bold ${st === s ? 'bg-violet-600 text-white' : 'bg-slate-900 text-slate-300'}">${s.toUpperCase()}</button>`).join('')}
-      </div>
-      <div class="space-y-2">
-        ${list.map((p) => `<div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-900 p-3.5 text-xs"><div><p class="font-extrabold text-white">${esc(p.plan_id)} · ${esc((p.payment_method || 'pix').toUpperCase())} · ${esc(p.status)}</p><p class="text-slate-400">Workspace: ${esc(p.workspace_id)} · MP ID: ${esc(p.mp_payment_id || 'pendente')}</p></div><div class="text-right"><p class="text-sm font-extrabold text-white">${brl(p.amount_brl)}</p><p class="text-[11px] text-slate-400">${new Date(p.created_at).toLocaleString('pt-BR')}</p></div></div>`).join('') || '<p class="text-xs text-slate-400">Nenhum pagamento encontrado.</p>'}
-      </div>
-    `;
-    return;
+    if (typeof renderPaymentsTab === 'function') { renderPaymentsTab(); return; }
   }
 
   if (finState.tab === 'plans') {
@@ -571,6 +569,7 @@ function closeConfirmModal() {
 async function executeConfirmedAdminAction() {
   const act = finState.pendingAdminAction;
   if (!act) return;
+
   if (act.actionType === 'note') {
     const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
     finState.clientNotes[act.workspaceId] = finState.clientNotes[act.workspaceId] || [];
@@ -581,6 +580,47 @@ async function executeConfirmedAdminAction() {
     else renderClientDrawer();
     return;
   }
+
+  if (act.actionType === 'payment_note') {
+    const { error } = await sb.rpc('saas_log_payment_note', { target_payment_id: act.paymentId, note: act.reason });
+    if (error) { alert('Erro ao registrar observação no pagamento: ' + error.message); return; }
+    closeConfirmModal();
+    alert('Observação administrativa registrada na auditoria.');
+    await refreshAllFinance();
+    if (finState.selectedPaymentId === act.paymentId) renderPaymentDrawer();
+    return;
+  }
+
+  if (act.actionType === 'payment_sync') {
+    const { data, error } = await sb.functions.invoke('mercadopago-sync-payment', {
+      body: { payment_id: act.paymentId, mp_payment_id: act.mpPaymentId, reason: act.reason }
+    });
+    if (error) {
+      alert('Falha na sincronização com o Mercado Pago (verifique se a Edge Function está implantada e configurada): ' + error.message);
+      return;
+    }
+    closeConfirmModal();
+    alert(data?.message || 'Sincronização segura concluída com o Mercado Pago.');
+    await refreshAllFinance();
+    if (finState.selectedPaymentId === act.paymentId) renderPaymentDrawer();
+    return;
+  }
+
+  if (act.actionType === 'payment_refund') {
+    const { data, error } = await sb.functions.invoke('mercadopago-refund-payment', {
+      body: { payment_id: act.paymentId, mp_payment_id: act.mpPaymentId, reason: act.reason }
+    });
+    if (error) {
+      alert('Não foi possível solicitar o reembolso pela API do Mercado Pago: ' + error.message);
+      return;
+    }
+    closeConfirmModal();
+    alert(data?.message || 'Solicitação de reembolso processada e registrada na auditoria.');
+    await refreshAllFinance();
+    if (finState.selectedPaymentId === act.paymentId) renderPaymentDrawer();
+    return;
+  }
+
   const { error } = await sb.rpc('saas_update_subscription', {
     target_workspace_id: act.workspaceId, new_plan_id: act.newPlan, new_status: act.nextStatus,
     new_cycle: act.cycle, extend_days: act.extendDays, reason: act.reason
@@ -929,10 +969,486 @@ function prepareSubAction(workspaceId, actionType) {
   modal.classList.remove('hidden');
 }
 
+// ============================================================================
+// ETAPA 4: GERENCIAMENTO DE PAGAMENTOS (Mercado Pago + Relatórios + Auditoria)
+// ============================================================================
+
+finState.paymentFilters = Object.assign({
+  search: '',
+  plan: 'all',
+  status: 'all',
+  method: 'all',
+  period: 'all',
+  customStart: '',
+  customEnd: '',
+  sortBy: 'date_desc'
+}, finState.paymentFilters || {});
+finState.selectedPaymentId = null;
+finState.paymentSubView = 'list'; // 'list' | 'reports'
+
+function getPaymentClientInfo(p) {
+  const c = finState.clients.find((x) => x.workspace_id === p.workspace_id);
+  return {
+    name: p.payer_name || c?.admin_name || 'Cliente não identificado',
+    email: p.payer_email || c?.admin_email || '—',
+    workspace_id: p.workspace_id || '—',
+    client: c || null
+  };
+}
+
+function getPaymentStatusLabel(status) {
+  const s = String(status || '').toLowerCase();
+  const map = {
+    approved: 'Aprovado',
+    pending: 'Pendente',
+    in_process: 'Em análise',
+    authorized: 'Autorizado',
+    rejected: 'Recusado',
+    cancelled: 'Cancelado',
+    refunded: 'Reembolsado',
+    charged_back: 'Estornado (Chargeback)'
+  };
+  return map[s] || (status || 'Desconhecido');
+}
+
+function getPaymentMethodLabel(method) {
+  const m = String(method || '').toLowerCase();
+  if (m === 'pix') return 'Pix';
+  if (m.includes('card') || m === 'credit_card' || m === 'debit_card') return 'Cartão';
+  return method ? String(method).toUpperCase() : 'Não informado';
+}
+
+function getPaymentPeriodRange() {
+  const f = finState.paymentFilters;
+  const now = new Date();
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  if (f.period === 'today') return { start: startOfDay(now), end: endOfDay(now), label: 'Hoje' };
+  if (f.period === '7d') { const s = new Date(now); s.setDate(s.getDate() - 6); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 7 dias' }; }
+  if (f.period === '30d') { const s = new Date(now); s.setDate(s.getDate() - 29); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 30 dias' }; }
+  if (f.period === 'this_month') return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: endOfDay(now), label: 'Este mês' };
+  if (f.period === 'this_year') return { start: new Date(now.getFullYear(), 0, 1), end: endOfDay(now), label: 'Este ano' };
+  if (f.period === 'custom' && f.customStart && f.customEnd) {
+    return {
+      start: startOfDay(new Date(f.customStart + 'T00:00:00')),
+      end: endOfDay(new Date(f.customEnd + 'T23:59:59')),
+      label: `${f.customStart.split('-').reverse().join('/')} a ${f.customEnd.split('-').reverse().join('/')}`
+    };
+  }
+  return { start: null, end: null, label: 'Todo o período' };
+}
+
+function getFilteredPayments() {
+  const f = finState.paymentFilters;
+  const q = (f.search || '').trim().toLowerCase();
+  const range = getPaymentPeriodRange();
+
+  const filtered = finState.payments.filter((p) => {
+    const info = getPaymentClientInfo(p);
+    if (q) {
+      const hay = [
+        info.name, info.email, p.mp_payment_id, p.id, p.external_reference, p.workspace_id
+      ].map((v) => String(v || '').toLowerCase()).join(' ');
+      if (!hay.includes(q)) return false;
+    }
+    if (f.plan !== 'all' && String(p.plan_id || '').toLowerCase() !== f.plan) return false;
+    const st = String(p.status || '').toLowerCase();
+    if (f.status !== 'all') {
+      if (f.status === 'pending_group' && !isPendingPayment(p)) return false;
+      else if (f.status !== 'pending_group' && st !== f.status) return false;
+    }
+    if (f.method !== 'all') {
+      const m = String(p.payment_method || '').toLowerCase();
+      if (f.method === 'pix' && m !== 'pix') return false;
+      if (f.method === 'card' && !m.includes('card')) return false;
+    }
+    const dt = new Date(p.created_at);
+    if (!inRange(dt, range)) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (f.sortBy === 'date_asc') return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    if (f.sortBy === 'amount_desc') return Number(b.amount_brl || 0) - Number(a.amount_brl || 0);
+    if (f.sortBy === 'amount_asc') return Number(a.amount_brl || 0) - Number(b.amount_brl || 0);
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  });
+  return filtered;
+}
+
+function clearPaymentFilters() {
+  finState.paymentFilters = {
+    search: '', plan: 'all', status: 'all', method: 'all', period: 'all', customStart: '', customEnd: '', sortBy: 'date_desc'
+  };
+  renderPaymentsTab();
+}
+
+function computePaymentIndicators() {
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+  const startYear = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+
+  const approvedUnique = deduplicateApprovedPayments(finState.payments);
+  let totalReceived = 0, revToday = 0, revMonth = 0, revYear = 0;
+  for (const p of approvedUnique) {
+    const val = Number(p.amount_brl || 0);
+    const dt = getPaymentEffectiveDate(p);
+    totalReceived += val;
+    if (dt >= startToday) revToday += val;
+    if (dt >= startMonth) revMonth += val;
+    if (dt >= startYear) revYear += val;
+  }
+
+  const approvedCount = approvedUnique.length;
+  const pendingList = finState.payments.filter(isPendingPayment);
+  const pendingAmount = pendingList.reduce((acc, p) => acc + Number(p.amount_brl || 0), 0);
+  const rejectedCount = finState.payments.filter((p) => String(p.status || '').toLowerCase() === 'rejected').length;
+  const cancelledCount = finState.payments.filter((p) => String(p.status || '').toLowerCase() === 'cancelled').length;
+  const refundedCount = finState.payments.filter((p) => ['refunded', 'charged_back'].includes(String(p.status || '').toLowerCase())).length;
+
+  return {
+    totalReceived, revToday, revMonth, revYear,
+    approvedCount, pendingCount: pendingList.length, pendingAmount,
+    rejectedCount, cancelledCount, refundedCount
+  };
+}
+
+function exportPaymentsCSV() {
+  const list = getFilteredPayments();
+  if (!list.length) { alert('Não há pagamentos para exportar com os filtros atuais.'); return; }
+  const headers = [
+    'Pedido Interno (ID)', 'ID Mercado Pago', 'Cliente', 'E-mail', 'Workspace ID',
+    'Plano', 'Modalidade', 'Valor (BRL)', 'Forma de Pagamento', 'Status',
+    'Criado em', 'Aprovado em', 'Cancelado em', 'Motivo Recusa', 'Ativacao Aplicada'
+  ];
+  const rows = list.map((p) => {
+    const info = getPaymentClientInfo(p);
+    return [
+      p.id, p.mp_payment_id || '', info.name, info.email, p.workspace_id || '',
+      p.plan_id || '', p.billing_cycle || 'monthly', Number(p.amount_brl || 0).toFixed(2),
+      getPaymentMethodLabel(p.payment_method), getPaymentStatusLabel(p.status),
+      p.created_at || '', p.paid_at || p.approved_at || '', p.cancelled_at || '',
+      p.status_detail || '', p.activation_applied ? 'Sim' : 'Não'
+    ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';');
+  });
+  const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pagamentos-saas-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function renderPaymentsTab() {
+  const box = document.getElementById('finance-content');
+  if (!box) return;
+  const f = finState.paymentFilters;
+  const ind = computePaymentIndicators();
+  const filtered = getFilteredPayments();
+  const range = getPaymentPeriodRange();
+
+  const approvedInPeriod = deduplicateApprovedPayments(filtered);
+  const revByPlan = { start: 0, plus: 0, black: 0 };
+  const revByMethod = { pix: 0, card: 0, other: 0 };
+  for (const p of approvedInPeriod) {
+    const v = Number(p.amount_brl || 0);
+    const pid = String(p.plan_id || '').toLowerCase();
+    if (pid in revByPlan) revByPlan[pid] += v;
+    const m = String(p.payment_method || '').toLowerCase();
+    if (m === 'pix') revByMethod.pix += v;
+    else if (m.includes('card')) revByMethod.card += v;
+    else revByMethod.other += v;
+  }
+  const pendingInPeriod = filtered.filter(isPendingPayment);
+  const rejectedInPeriod = filtered.filter((p) => String(p.status || '').toLowerCase() === 'rejected');
+  const refundedInPeriod = filtered.filter((p) => ['refunded', 'charged_back'].includes(String(p.status || '').toLowerCase()));
+
+  box.innerHTML = `
+    <!-- Indicadores (10 métricas obrigatórias) -->
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Total recebido (aprovados)</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${brl(ind.totalReceived)}</p></div>
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Recebido hoje</p><p class="mt-1 text-lg font-extrabold text-white">${brl(ind.revToday)}</p></div>
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Recebido no mês</p><p class="mt-1 text-lg font-extrabold text-white">${brl(ind.revMonth)}</p></div>
+      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-violet-300">Recebido no ano</p><p class="mt-1 text-lg font-extrabold text-violet-200">${brl(ind.revYear)}</p></div>
+      <div class="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5"><p class="text-[11px] text-amber-200">Aguardando pagamento</p><p class="mt-1 text-lg font-extrabold text-amber-200">${brl(ind.pendingAmount)}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos aprovados</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${ind.approvedCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos pendentes</p><p class="mt-1 text-lg font-extrabold text-amber-300">${ind.pendingCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos recusados</p><p class="mt-1 text-lg font-extrabold text-rose-300">${ind.rejectedCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos cancelados</p><p class="mt-1 text-lg font-extrabold text-slate-300">${ind.cancelledCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos reembolsados</p><p class="mt-1 text-lg font-extrabold text-violet-300">${ind.refundedCount}</p></div>
+    </div>
+
+    <!-- Alternância Lista / Relatórios + Exportação CSV -->
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-900 p-3">
+      <div class="flex gap-1.5">
+        <button type="button" onclick="finState.paymentSubView='list'; renderPaymentsTab();" class="rounded-xl px-3.5 py-2 text-xs font-bold ${finState.paymentSubView==='list'?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">Lista de Pagamentos (${filtered.length})</button>
+        <button type="button" onclick="finState.paymentSubView='reports'; renderPaymentsTab();" class="rounded-xl px-3.5 py-2 text-xs font-bold ${finState.paymentSubView==='reports'?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">Relatórios Financeiros</button>
+      </div>
+      <button type="button" onclick="exportPaymentsCSV()" class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-600 hover:text-white">⬇ Exportar CSV</button>
+    </div>
+
+    <!-- Pesquisa e Filtros -->
+    <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
+      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-6">
+        <input type="text" value="${esc(f.search)}" oninput="finState.paymentFilters.search=this.value; renderPaymentsTab();" placeholder="Buscar nome, e-mail ou ID Mercado Pago / pedido..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
+        <select onchange="finState.paymentFilters.plan=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.plan==='all'?'selected':''}>Todos os planos</option>
+          <option value="start" ${f.plan==='start'?'selected':''}>Start</option>
+          <option value="plus" ${f.plan==='plus'?'selected':''}>Plus</option>
+          <option value="black" ${f.plan==='black'?'selected':''}>Black</option>
+        </select>
+        <select onchange="finState.paymentFilters.status=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.status==='all'?'selected':''}>Todos os status</option>
+          <option value="approved" ${f.status==='approved'?'selected':''}>Aprovados</option>
+          <option value="pending_group" ${f.status==='pending_group'?'selected':''}>Pendentes / Em análise</option>
+          <option value="rejected" ${f.status==='rejected'?'selected':''}>Recusados</option>
+          <option value="cancelled" ${f.status==='cancelled'?'selected':''}>Cancelados</option>
+          <option value="refunded" ${f.status==='refunded'?'selected':''}>Reembolsados</option>
+          <option value="charged_back" ${f.status==='charged_back'?'selected':''}>Chargeback</option>
+        </select>
+        <select onchange="finState.paymentFilters.method=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.method==='all'?'selected':''}>Pix e Cartão</option>
+          <option value="pix" ${f.method==='pix'?'selected':''}>Pix</option>
+          <option value="card" ${f.method==='card'?'selected':''}>Cartão</option>
+        </select>
+        <select onchange="finState.paymentFilters.sortBy=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="date_desc" ${f.sortBy==='date_desc'?'selected':''}>Data (mais recentes)</option>
+          <option value="date_asc" ${f.sortBy==='date_asc'?'selected':''}>Data (mais antigos)</option>
+          <option value="amount_desc" ${f.sortBy==='amount_desc'?'selected':''}>Valor (maior primeiro)</option>
+          <option value="amount_asc" ${f.sortBy==='amount_asc'?'selected':''}>Valor (menor primeiro)</option>
+        </select>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${[
+            { id: 'all', label: 'Tudo' }, { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' },
+            { id: '30d', label: '30 dias' }, { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' },
+            { id: 'custom', label: 'Personalizado' }
+          ].map((pr) => `<button type="button" onclick="finState.paymentFilters.period='${pr.id}'; renderPaymentsTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${f.period===pr.id?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${pr.label}</button>`).join('')}
+          ${f.period === 'custom' ? `
+            <input type="date" value="${esc(f.customStart)}" onchange="finState.paymentFilters.customStart=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+            <input type="date" value="${esc(f.customEnd)}" onchange="finState.paymentFilters.customEnd=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+          ` : ''}
+        </div>
+        <button type="button" onclick="clearPaymentFilters()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700">Limpar filtros</button>
+      </div>
+    </div>
+
+    ${finState.paymentSubView === 'reports' ? `
+      <!-- Relatórios Financeiros -->
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-violet-300">Faturamento por Plano (${esc(range.label)})</h3>
+          <p class="text-[11px] text-slate-400">Somente pagamentos aprovados e sem duplicidade.</p>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Start</span><strong class="text-emerald-300">${brl(revByPlan.start)}</strong></div>
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Plus</span><strong class="text-emerald-300">${brl(revByPlan.plus)}</strong></div>
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Black</span><strong class="text-emerald-300">${brl(revByPlan.black)}</strong></div>
+          </div>
+        </div>
+        <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-violet-300">Faturamento por Forma de Pagamento (${esc(range.label)})</h3>
+          <p class="text-[11px] text-slate-400">Somente pagamentos efetivamente aprovados.</p>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Pix</span><strong class="text-emerald-300">${brl(revByMethod.pix)}</strong></div>
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Cartão</span><strong class="text-emerald-300">${brl(revByMethod.card)}</strong></div>
+            ${revByMethod.other > 0 ? `<div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Outros</span><strong class="text-emerald-300">${brl(revByMethod.other)}</strong></div>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="rounded-3xl border border-amber-500/30 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-amber-300">Pendentes (${pendingInPeriod.length})</h3>
+          ${pendingInPeriod.length ? pendingInPeriod.slice(0, 8).map((p) => `<div class="rounded-xl bg-slate-950 p-2 flex justify-between"><span>${esc(getPaymentClientInfo(p).name)}</span><strong class="text-amber-300">${brl(p.amount_brl)}</strong></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum pagamento pendente neste período.</p>'}
+        </div>
+        <div class="rounded-3xl border border-rose-500/30 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-rose-300">Recusados (${rejectedInPeriod.length})</h3>
+          ${rejectedInPeriod.length ? rejectedInPeriod.slice(0, 8).map((p) => `<div class="rounded-xl bg-slate-950 p-2 flex justify-between"><span>${esc(getPaymentClientInfo(p).name)}</span><strong class="text-rose-300">${brl(p.amount_brl)}</strong></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum pagamento recusado neste período.</p>'}
+        </div>
+        <div class="rounded-3xl border border-violet-500/30 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-violet-300">Reembolsos (${refundedInPeriod.length})</h3>
+          ${refundedInPeriod.length ? refundedInPeriod.slice(0, 8).map((p) => `<div class="rounded-xl bg-slate-950 p-2 flex justify-between"><span>${esc(getPaymentClientInfo(p).name)}</span><strong class="text-violet-300">${brl(p.amount_brl)}</strong></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum reembolso registrado neste período.</p>'}
+        </div>
+      </div>
+    ` : `
+      <!-- Lista de Pagamentos -->
+      <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 text-xs">
+          <span class="font-bold text-white">Transações (${filtered.length})</span>
+          <span class="text-[11px] text-slate-400">Aprovação manual desabilitada · Validação exclusiva via Mercado Pago</span>
+        </div>
+        ${filtered.length ? `
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-950/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th class="px-4 py-3">Cliente</th>
+                  <th class="px-4 py-3">Plano / Modalidade</th>
+                  <th class="px-4 py-3">Valor</th>
+                  <th class="px-4 py-3">Data / Hora</th>
+                  <th class="px-4 py-3">Forma / Status</th>
+                  <th class="px-4 py-3">ID MP / Pedido Interno</th>
+                  <th class="px-4 py-3 text-right">Detalhes</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/5">
+                ${filtered.map((p) => {
+                  const info = getPaymentClientInfo(p);
+                  const cycleLabel = String(p.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal';
+                  return `
+                    <tr class="hover:bg-slate-800/50 transition cursor-pointer" onclick="openPaymentDrawer('${esc(p.id)}')">
+                      <td class="px-4 py-3"><p class="font-extrabold text-white">${esc(info.name)}</p><p class="text-[11px] text-slate-400">${esc(info.email)}</p></td>
+                      <td class="px-4 py-3"><span class="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-bold uppercase text-violet-300">${esc(p.plan_id || '—')}</span><p class="mt-1 text-[11px] text-slate-400">${cycleLabel}</p></td>
+                      <td class="px-4 py-3 font-extrabold text-white">${brl(p.amount_brl)}</td>
+                      <td class="px-4 py-3 text-[11px] text-slate-300">${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : '—'}</td>
+                      <td class="px-4 py-3"><p class="text-[11px] text-slate-300">${esc(getPaymentMethodLabel(p.payment_method))}</p><span class="mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></td>
+                      <td class="px-4 py-3 text-[10px] font-mono text-slate-400"><p>MP: <span class="text-slate-200">${esc(p.mp_payment_id || 'aguardando')}</span></p><p>Ped: <span class="text-slate-300">${esc(p.id)}</span></p></td>
+                      <td class="px-4 py-3 text-right"><button type="button" onclick="event.stopPropagation(); openPaymentDrawer('${esc(p.id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1.5 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Abrir</button></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `
+          <div class="p-10 text-center space-y-2">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-xl">💳</div>
+            <p class="text-sm font-extrabold text-white">Ainda não existem registros de pagamento</p>
+            <p class="mx-auto max-w-md text-xs text-slate-400">Nenhum pagamento foi encontrado para os filtros selecionados. Assim que um cliente iniciar ou concluir um pagamento via Mercado Pago, ele aparecerá automaticamente aqui.</p>
+          </div>
+        `}
+      </div>
+    `}
+  `;
+}
+
+function openPaymentDrawer(paymentId) {
+  finState.selectedPaymentId = paymentId;
+  renderPaymentDrawer();
+}
+
+function closePaymentDrawer() {
+  finState.selectedPaymentId = null;
+  document.getElementById('payment-detail-drawer')?.classList.add('hidden');
+}
+
+function renderPaymentDrawer() {
+  const drawer = document.getElementById('payment-detail-drawer');
+  const body = document.getElementById('payment-drawer-body');
+  const p = finState.payments.find((x) => String(x.id) === String(finState.selectedPaymentId));
+  if (!drawer || !body || !p) return;
+
+  const info = getPaymentClientInfo(p);
+  const payAudit = finState.auditLogs.filter((a) => String(a.target_id) === String(p.id) || (p.mp_payment_id && String(a.target_id) === String(p.mp_payment_id)));
+  const isApproved = String(p.status || '').toLowerCase() === 'approved';
+  const canRefund = isApproved && Boolean(p.mp_payment_id);
+
+  drawer.classList.remove('hidden');
+  body.innerHTML = `
+    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div>
+        <span class="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-violet-300">Detalhes do Pagamento</span>
+        <h2 class="mt-1 text-lg font-extrabold text-white">${brl(p.amount_brl)} · ${esc(getPaymentStatusLabel(p.status))}</h2>
+        <p class="text-xs text-slate-400">Pedido interno: <span class="font-mono text-slate-200">${esc(p.id)}</span></p>
+      </div>
+      <button type="button" onclick="closePaymentDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Dados da Transação e Cliente</h3>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div><span class="text-slate-500">Cliente:</span> <strong class="text-white">${esc(info.name)}</strong></div>
+        <div><span class="text-slate-500">E-mail:</span> <span class="text-slate-200">${esc(info.email)}</span></div>
+        <div><span class="text-slate-500">Workspace ID:</span> <span class="font-mono text-slate-300">${esc(info.workspace_id)}</span></div>
+        <div><span class="text-slate-500">Plano / Ciclo:</span> <strong class="uppercase text-violet-300">${esc(p.plan_id || '—')}</strong> (${String(p.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal'})</div>
+        <div><span class="text-slate-500">Forma:</span> <span class="text-slate-200">${esc(getPaymentMethodLabel(p.payment_method))}</span></div>
+        <div><span class="text-slate-500">Status:</span> <span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>
+        <div><span class="text-slate-500">ID Mercado Pago:</span> <span class="font-mono text-emerald-300">${esc(p.mp_payment_id || 'não informado')}</span></div>
+        <div><span class="text-slate-500">Ativação aplicada:</span> <strong class="${p.activation_applied ? 'text-emerald-300' : 'text-amber-300'}">${p.activation_applied ? 'Sim' : 'Não'}</strong></div>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-1.5 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Datas e Motivos</h3>
+      <p><span class="text-slate-500">Criado em:</span> <span class="text-slate-200">${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : '—'}</span></p>
+      <p><span class="text-slate-500">Aprovado em:</span> <span class="text-emerald-300">${(p.paid_at || p.approved_at) ? new Date(p.paid_at || p.approved_at).toLocaleString('pt-BR') : '—'}</span></p>
+      <p><span class="text-slate-500">Cancelado em:</span> <span class="text-rose-300">${p.cancelled_at ? new Date(p.cancelled_at).toLocaleString('pt-BR') : '—'}</span></p>
+      <p><span class="text-slate-500">Reembolsado em:</span> <span class="text-violet-300">${p.refunded_at ? new Date(p.refunded_at).toLocaleString('pt-BR') : '—'}</span></p>
+      ${p.status_detail ? `<p class="pt-1"><span class="text-slate-500">Detalhe / Motivo MP:</span> <strong class="text-amber-300">${esc(p.status_detail)}</strong></p>` : ''}
+      ${p.processing_error ? `<p class="pt-1 text-rose-400"><strong>Erro de integração:</strong> ${esc(p.processing_error)}</p>` : ''}
+    </div>
+
+    <div class="rounded-2xl border border-violet-500/30 bg-slate-950 p-4 space-y-3 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-violet-300">Ações Administrativas Seguras</h3>
+      <p class="text-[11px] text-slate-400">Não é permitido alterar manualmente o status para aprovado. Toda sincronização ou reembolso passa pelo backend/Edge Function autenticada no Mercado Pago.</p>
+      <input id="pay-drawer-reason" type="text" placeholder="Motivo / observação (obrigatório)" class="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="preparePaymentAction('${esc(p.id)}', 'payment_sync')" class="rounded-xl bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500">↻ Consultar / Sincronizar no Mercado Pago</button>
+        <button type="button" onclick="preparePaymentAction('${esc(p.id)}', 'payment_note')" class="rounded-xl bg-slate-800 px-3 py-2 font-bold text-slate-200 hover:bg-slate-700">Salvar Observação</button>
+        ${canRefund ? `<button type="button" onclick="preparePaymentAction('${esc(p.id)}', 'payment_refund')" class="rounded-xl bg-rose-600/20 px-3 py-2 font-bold text-rose-200 ring-1 ring-rose-500/40 hover:bg-rose-600 hover:text-white">Solicitar Reembolso</button>` : ''}
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Histórico e Auditoria desta Transação</h3>
+      ${payAudit.length ? payAudit.map((a) => `
+        <div class="rounded-xl bg-slate-900 p-2.5">
+          <p class="font-bold text-violet-300">${esc(a.action)}</p>
+          <p class="text-slate-200">${esc(a.reason || '')}</p>
+          <p class="text-[10px] text-slate-500">${esc(a.actor_email || a.actor_id || 'Sistema')} · ${new Date(a.created_at).toLocaleString('pt-BR')}</p>
+        </div>
+      `).join('') : '<p class="text-[11px] text-slate-500">Nenhum evento de auditoria registrado para este pagamento.</p>'}
+    </div>
+  `;
+}
+
+function preparePaymentAction(paymentId, actionType) {
+  const p = finState.payments.find((x) => String(x.id) === String(paymentId));
+  if (!p) return;
+  const reason = (document.getElementById('pay-drawer-reason')?.value || '').trim();
+  if (!reason) { alert('Informe o motivo ou observação antes de executar a ação.'); return; }
+
+  const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
+  const labels = {
+    payment_sync: 'Consultar e sincronizar status no Mercado Pago',
+    payment_note: 'Registrar observação administrativa no pagamento',
+    payment_refund: 'Solicitar reembolso pela API do Mercado Pago'
+  };
+
+  finState.pendingAdminAction = {
+    source: 'payment_drawer',
+    paymentId: p.id,
+    mpPaymentId: p.mp_payment_id || null,
+    workspaceId: p.workspace_id,
+    actionType,
+    reason
+  };
+
+  const modal = document.getElementById('admin-confirm-modal');
+  const content = document.getElementById('admin-confirm-content');
+  if (!modal || !content) return;
+  content.innerHTML = `
+    <p><strong>Ação:</strong> ${esc(labels[actionType] || actionType)}</p>
+    <p><strong>Pedido interno:</strong> <span class="font-mono">${esc(p.id)}</span></p>
+    <p><strong>ID Mercado Pago:</strong> <span class="font-mono">${esc(p.mp_payment_id || '—')}</span></p>
+    <p><strong>Valor:</strong> ${brl(p.amount_brl)}</p>
+    <p><strong>Responsável:</strong> ${esc(actorLabel)}</p>
+    <p><strong>Data/Hora:</strong> ${esc(new Date().toLocaleString('pt-BR'))}</p>
+    <p><strong>Motivo:</strong> ${esc(reason)}</p>
+  `;
+  modal.classList.remove('hidden');
+}
+
 const _renderFinanceTabBase = renderFinanceTab;
 renderFinanceTab = function () {
   if (finState.tab === 'clients') { renderClientsTab(); return; }
   if (finState.tab === 'subscriptions') { renderSubscriptionsTab(); return; }
+  if (finState.tab === 'payments') { renderPaymentsTab(); return; }
   _renderFinanceTabBase();
 };
   </script>
