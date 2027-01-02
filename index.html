@@ -1207,8 +1207,8 @@
     function getGoogleDriveStatusText() {
       const cid = getGoogleDriveClientId();
       if (gdriveAccessToken && Date.now() < gdriveTokenExpiry) return 'Conectado ao Google Drive pronto para salvar/restaurar.';
-      if (cid) return 'Client ID configurado. Toque em Conectar Google Drive para autorizar.';
-      return 'Salva no seu Drive via OAuth (configure o Client ID abaixo ou use Compartilhar Backup).';
+      if (cid) return 'Pronto para conectar. Toque em Conectar Google Drive para autorizar.';
+      return 'Salva no seu Drive com segurança ou use Compartilhar Backup.';
     }
     function saveGoogleDriveClientId() {
       const inp = document.getElementById('gdrive-client-id-input');
@@ -1252,7 +1252,7 @@
       return new Promise((resolve, reject) => {
         const clientId = getGoogleDriveClientId();
         if (!clientId) {
-          reject(new Error('Configure o Client ID do Google Cloud em Ajustes (ou use Compartilhar Backup).'));
+          reject(new Error('Integração do Google Drive indisponível no momento. Use Compartilhar Backup.'));
           return;
         }
         if (!window.google?.accounts?.oauth2) {
@@ -2520,10 +2520,7 @@ ${content}
                 <button type="button" onclick="saveBackupToGoogleDrive()" class="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800">☁️ Salvar Backup no Drive</button>
                 <button type="button" onclick="restoreBackupFromGoogleDrive()" class="rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50">📥 Restaurar do Drive</button>
               </div>
-              <div class="mt-2.5 flex gap-2">
-                <input id="gdrive-client-id-input" type="text" value="${getGoogleDriveClientId()}" placeholder="Cole aqui o Client ID do Google Cloud (opcional)" class="flex-1 rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-[11px] text-slate-800 outline-none focus:border-emerald-500" />
-                <button type="button" onclick="saveGoogleDriveClientId()" class="rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800">Salvar ID</button>
-              </div>
+
             </div>
             <div class="mt-4 border-t border-slate-100 pt-4">
               <h3 class="text-xs font-extrabold text-rose-700">🗑️ Limpar dados</h3>
