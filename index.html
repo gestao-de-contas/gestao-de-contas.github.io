@@ -41,157 +41,422 @@
   <link rel="manifest" href="manifest.json" />
 </head>
 <body class="min-h-screen overflow-x-hidden pb-28">
-  <!-- Login -->
-  <div id="auth-screen" class="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8" style="background: radial-gradient(circle at 20% 20%, #4c1d95 0%, #1e1b4b 45%, #0f172a 100%);">
-    <!-- Fundo ilustrativo decorativo em SVG -->
-    <svg class="pointer-events-none absolute inset-0 h-full w-full opacity-25" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#a78bfa" />
-          <stop offset="100%" stop-color="#38bdf8" />
-        </linearGradient>
-        <linearGradient id="g2" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#34d399" />
-          <stop offset="100%" stop-color="#818cf8" />
-        </linearGradient>
-      </defs>
-      <!-- Orbes suaves -->
-      <circle cx="180" cy="140" r="190" fill="url(#g1)" opacity="0.22" />
-      <circle cx="1020" cy="650" r="240" fill="url(#g2)" opacity="0.18" />
-      <circle cx="960" cy="150" r="120" fill="#c084fc" opacity="0.16" />
-      <!-- Gráfico de linha ascendente -->
-      <path d="M0 640 Q 220 520, 420 560 T 820 380 T 1200 220" fill="none" stroke="url(#g2)" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
-      <path d="M0 690 Q 260 600, 480 620 T 880 460 T 1200 320" fill="none" stroke="url(#g1)" stroke-width="2.5" stroke-dasharray="10 10" opacity="0.4"/>
-      <!-- Barras financeiras estilizadas -->
-      <g fill="url(#g1)" opacity="0.18">
-        <rect x="80" y="540" width="28" height="160" rx="8"/>
-        <rect x="128" y="490" width="28" height="210" rx="8"/>
-        <rect x="176" y="430" width="28" height="270" rx="8"/>
-        <rect x="980" y="460" width="28" height="240" rx="8"/>
-        <rect x="1028" y="380" width="28" height="320" rx="8"/>
-        <rect x="1076" y="310" width="28" height="390" rx="8"/>
-      </g>
-      <!-- Moedas / ícones flutuantes sutis -->
-      <g fill="none" stroke="#e2e8f0" stroke-width="2" opacity="0.22">
-        <circle cx="280" cy="240" r="26"/>
-        <text x="280" y="248" text-anchor="middle" fill="#e2e8f0" font-size="24" font-family="Inter, sans-serif" font-weight="700">$</text>
-        <circle cx="880" cy="280" r="20"/>
-        <text x="880" y="287" text-anchor="middle" fill="#e2e8f0" font-size="18" font-family="Inter, sans-serif" font-weight="700">$</text>
-        <circle cx="140" cy="360" r="14"/>
-      </g>
-    </svg>
-
-    <div class="relative z-10 w-full max-w-sm rounded-3xl border border-white/20 bg-white/95 p-6 shadow-2xl backdrop-blur-xl">
-      <div class="mb-4 flex items-center gap-3">
-        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-2xl text-white shadow-lg shadow-violet-500/30">
-          🐱
-        </div>
-        <div>
-          <h1 class="text-xl font-extrabold tracking-tight text-slate-900">Gatão <span class="text-violet-600">de Contas</span></h1>
-          <p class="text-xs font-medium text-slate-500">Entre com o seu perfil</p>
-        </div>
-      </div>
-
-      <div class="mb-4 inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-3 py-1 text-[11px] font-bold text-violet-700 ring-1 ring-violet-100">
-        <span>✦</span><span>Painel financeiro no controle</span>
-      </div>
-
-      <!-- Abas Login / Cadastrar-se -->
-      <div class="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
-        <button type="button" id="tab-auth-login" onclick="switchAuthMode('login')" class="rounded-xl bg-white py-2 text-xs font-bold text-violet-700 shadow-sm transition">
-          Entrar
-        </button>
-        <button type="button" id="tab-auth-signup" onclick="switchAuthMode('signup')" class="rounded-xl py-2 text-xs font-bold text-slate-500 transition hover:text-slate-700">
-          Cadastrar-se
-        </button>
-      </div>
-
-      <!-- Form Login -->
-      <form id="form-login" class="space-y-3">
-        <div>
-          <label class="mb-1 block text-xs font-semibold text-slate-600">Usuário, E-mail ou Celular</label>
-          <input id="login-email" type="text" required placeholder="Ex: joao, nome@exemplo.com ou 17999999999" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
-        </div>
-        <div>
-          <div class="mb-1 flex items-center justify-between">
-            <label class="block text-xs font-semibold text-slate-600">Senha</label>
-            <button type="button" onclick="switchAuthMode('forgot')" class="text-[11px] font-bold text-violet-600 hover:underline">
-              Esqueci minha senha
-            </button>
-          </div>
-          <div class="pwd-wrap"><input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('login-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-        </div>
-        <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-md shadow-violet-600/25 transition hover:from-violet-700 hover:to-indigo-700 active:scale-[0.99]">
-          Entrar
-        </button>
-        <p id="login-error" class="min-h-[18px] text-center text-xs font-semibold text-rose-600"></p>
-      </form>
-
-      <!-- Form Cadastrar-se -->
-      <form id="form-signup" class="hidden space-y-3">
-        <div>
-          <label class="mb-1 block text-xs font-semibold text-slate-600">Como deseja se cadastrar?</label>
-          <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
-            <button type="button" id="signup-type-admin" onclick="setSignupAccountType('admin')" class="rounded-lg bg-white py-2 text-[11px] font-bold text-violet-700 shadow-sm transition">
-              👑 Administrador
-            </button>
-            <button type="button" id="signup-type-member" onclick="setSignupAccountType('member')" class="rounded-lg py-2 text-[11px] font-bold text-slate-500 transition hover:text-slate-700">
-              👤 Convidado (Código)
-            </button>
-          </div>
-          <input type="hidden" id="signup-account-type" value="admin" />
-        </div>
-        <div id="wrap-invite-code" class="hidden rounded-xl border border-violet-200 bg-violet-50/70 p-2.5">
-          <label class="mb-1 block text-[11px] font-bold text-violet-800">Código de Convite do Administrador</label>
-          <input id="signup-invite-code" type="text" placeholder="Ex: AB12-CD34" class="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm font-bold uppercase tracking-wider text-slate-900 outline-none focus:border-violet-500" />
-          <p class="mt-1 text-[10px] text-violet-700">Peça esse código ao administrador que quer te adicionar na conta dele.</p>
-        </div>
-        <div>
-          <label class="mb-1 block text-xs font-semibold text-slate-600">Nome / Apelido</label>
-          <input id="signup-name" type="text" required placeholder="Como quer ser chamado" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="mb-1 block text-xs font-semibold text-slate-600">Nome de usuário</label>
-            <input id="signup-username" type="text" required placeholder="ex: joaosilva" oninput="checkUsernameAvailability()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
-            <p id="signup-username-status" class="mt-1 min-h-[14px] text-[10px] font-bold"></p>
+  <!-- Landing Page + Login/Cadastro (SaaS) -->
+  <div id="auth-screen" class="min-h-screen w-full bg-slate-950 text-slate-900">
+    <!-- Navbar -->
+    <header class="sticky top-0 z-40 border-b border-white/10 bg-slate-950/90 backdrop-blur-xl">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5">
+        <a href="#top" class="flex items-center gap-2.5 text-white">
+          <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-xl shadow-lg shadow-violet-500/30">
+            🐱
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold text-slate-600">Celular</label>
-            <input id="signup-phone" type="tel" placeholder="(17) 99999-9999" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+            <span class="text-base font-extrabold tracking-tight">Gatão <span class="text-violet-400">de Contas</span></span>
+            <p class="hidden text-[10px] font-medium text-slate-400 sm:block">Gestão financeira simples e profissional</p>
+          </div>
+        </a>
+        <nav class="hidden items-center gap-6 text-xs font-semibold text-slate-300 md:flex">
+          <a href="#recursos" class="transition hover:text-white">Recursos</a>
+          <a href="#planos" class="transition hover:text-white">Planos</a>
+          <a href="#faq" class="transition hover:text-white">Dúvidas</a>
+        </nav>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="scrollToAuth('login')" class="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/10">
+            Entrar
+          </button>
+          <button type="button" onclick="scrollToAuth('signup')" class="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-violet-600/25 transition hover:from-violet-500 hover:to-indigo-500">
+            7 dias grátis
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <section id="top" class="relative overflow-hidden px-4 pb-16 pt-12 sm:pb-24 sm:pt-16" style="background: radial-gradient(circle at 20% 20%, #4c1d95 0%, #1e1b4b 45%, #0f172a 100%);">
+      <svg class="pointer-events-none absolute inset-0 h-full w-full opacity-20" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#a78bfa" />
+            <stop offset="100%" stop-color="#38bdf8" />
+          </linearGradient>
+          <linearGradient id="g2" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#34d399" />
+            <stop offset="100%" stop-color="#818cf8" />
+          </linearGradient>
+        </defs>
+        <circle cx="180" cy="140" r="190" fill="url(#g1)" opacity="0.22" />
+        <circle cx="1020" cy="650" r="240" fill="url(#g2)" opacity="0.18" />
+        <path d="M0 640 Q 220 520, 420 560 T 820 380 T 1200 220" fill="none" stroke="url(#g2)" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+        <path d="M0 690 Q 260 600, 480 620 T 880 460 T 1200 320" fill="none" stroke="url(#g1)" stroke-width="2.5" stroke-dasharray="10 10" opacity="0.4"/>
+      </svg>
+
+      <div class="relative z-10 mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-12">
+        <!-- Texto de apresentação -->
+        <div class="text-center lg:col-span-7 lg:text-left">
+          <div class="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-500/15 px-3.5 py-1.5 text-xs font-bold text-violet-200">
+            <span>✦</span><span>Organize sua vida financeira sem planilhas confusas</span>
+          </div>
+          <h1 class="mt-5 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl">
+            Controle suas receitas, despesas e dívidas em um <span class="bg-gradient-to-r from-violet-300 via-indigo-200 to-emerald-300 bg-clip-text text-transparent">só lugar</span>.
+          </h1>
+          <p class="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-indigo-100/85 sm:text-base lg:mx-0">
+            O <strong>Gatão de Contas</strong> é o sistema ideal para quem quer clareza total sobre o próprio dinheiro, acompanhar parcelas mês a mês, gerenciar contas de familiares ou clientes convidados e nunca mais perder um vencimento.
+          </p>
+
+          <div class="mt-7 flex flex-col justify-center gap-3 sm:flex-row lg:justify-start">
+            <button type="button" onclick="scrollToAuth('signup')" class="rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-3.5 text-sm font-extrabold text-white shadow-xl shadow-emerald-600/25 transition hover:from-emerald-400 hover:to-teal-400 active:scale-[0.98]">
+              Começar 7 dias gratuitos
+            </button>
+            <a href="#planos" class="rounded-2xl border border-white/20 bg-white/10 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/15">
+              Conhecer os planos
+            </a>
+            <button type="button" onclick="scrollToAuth('login')" class="rounded-2xl border border-violet-300/30 bg-transparent px-5 py-3.5 text-sm font-bold text-violet-200 transition hover:bg-white/5 hover:text-white">
+              Fazer login
+            </button>
+          </div>
+
+          <div class="mt-8 grid grid-cols-3 gap-3 text-left">
+            <div class="rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-sm">
+              <p class="text-base font-extrabold text-white sm:text-lg">7 dias</p>
+              <p class="text-[11px] text-indigo-200/80">grátis para testar</p>
+            </div>
+            <div class="rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-sm">
+              <p class="text-base font-extrabold text-emerald-300 sm:text-lg">~2 meses</p>
+              <p class="text-[11px] text-indigo-200/80">economia no anual</p>
+            </div>
+            <div class="rounded-2xl border border-white/10 bg-white/5 p-3 backdrop-blur-sm">
+              <p class="text-base font-extrabold text-violet-300 sm:text-lg">100%</p>
+              <p class="text-[11px] text-indigo-200/80">celular e PC</p>
+            </div>
           </div>
         </div>
-        <div>
-          <label class="mb-1 block text-xs font-semibold text-slate-600">E-mail (para recuperar senha)</label>
-          <input id="signup-email" type="email" required placeholder="nome@exemplo.com" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
-        </div>
-        <div>
-          <label class="mb-1 block text-xs font-semibold text-slate-600">Crie uma senha (6 a 20 caracteres)</label>
-          <div class="pwd-wrap"><input id="signup-password" type="password" minlength="6" maxlength="20" required placeholder="De 6 a 20 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('signup-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-        </div>
-        <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99]">
-          Criar minha conta
-        </button>
-        <p id="signup-msg" class="min-h-[18px] text-center text-xs font-semibold text-rose-600"></p>
-      </form>
 
-      <!-- Form Recuperar Senha -->
-      <form id="form-forgot" class="hidden space-y-3">
-        <p class="text-xs text-slate-500">Informe o seu e-mail cadastrado. Enviaremos um link para você criar uma nova senha.</p>
-        <div>
-          <label class="mb-1 block text-xs font-semibold text-slate-600">E-mail</label>
-          <input id="forgot-email" type="email" required placeholder="nome@exemplo.com" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+        <!-- Card de Login / Cadastro Original -->
+        <div id="auth-card-container" class="mx-auto w-full max-w-sm lg:col-span-5 lg:ml-auto lg:mr-0">
+          <div class="rounded-3xl border border-white/20 bg-white/95 p-6 shadow-2xl backdrop-blur-xl">
+            <div class="mb-4 flex items-center gap-3">
+              <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-2xl text-white shadow-lg shadow-violet-500/30">
+                🐱
+              </div>
+              <div>
+                <h2 class="text-xl font-extrabold tracking-tight text-slate-900">Gatão <span class="text-violet-600">de Contas</span></h2>
+                <p class="text-xs font-medium text-slate-500">Acesse ou crie sua conta</p>
+              </div>
+            </div>
+
+            <div class="mb-4 inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-3 py-1 text-[11px] font-bold text-violet-700 ring-1 ring-violet-100">
+              <span>✦</span><span>Painel financeiro no controle</span>
+            </div>
+
+            <!-- Abas Login / Cadastrar-se -->
+            <div class="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+              <button type="button" id="tab-auth-login" onclick="switchAuthMode('login')" class="rounded-xl bg-white py-2 text-xs font-bold text-violet-700 shadow-sm transition">
+                Entrar
+              </button>
+              <button type="button" id="tab-auth-signup" onclick="switchAuthMode('signup')" class="rounded-xl py-2 text-xs font-bold text-slate-500 transition hover:text-slate-700">
+                Cadastrar-se
+              </button>
+            </div>
+
+            <!-- Form Login -->
+            <form id="form-login" class="space-y-3">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-600">Usuário, E-mail ou Celular</label>
+                <input id="login-email" type="text" required placeholder="Ex: joao, nome@exemplo.com ou 17999999999" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+              </div>
+              <div>
+                <div class="mb-1 flex items-center justify-between">
+                  <label class="block text-xs font-semibold text-slate-600">Senha</label>
+                  <button type="button" onclick="switchAuthMode('forgot')" class="text-[11px] font-bold text-violet-600 hover:underline">
+                    Esqueci minha senha
+                  </button>
+                </div>
+                <div class="pwd-wrap"><input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('login-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+              </div>
+              <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-md shadow-violet-600/25 transition hover:from-violet-700 hover:to-indigo-700 active:scale-[0.99]">
+                Entrar
+              </button>
+              <p id="login-error" class="min-h-[18px] text-center text-xs font-semibold text-rose-600"></p>
+            </form>
+
+            <!-- Form Cadastrar-se -->
+            <form id="form-signup" class="hidden space-y-3">
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-600">Como deseja se cadastrar?</label>
+                <div class="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                  <button type="button" id="signup-type-admin" onclick="setSignupAccountType('admin')" class="rounded-lg bg-white py-2 text-[11px] font-bold text-violet-700 shadow-sm transition">
+                    👑 Administrador
+                  </button>
+                  <button type="button" id="signup-type-member" onclick="setSignupAccountType('member')" class="rounded-lg py-2 text-[11px] font-bold text-slate-500 transition hover:text-slate-700">
+                    👤 Convidado (Código)
+                  </button>
+                </div>
+                <input type="hidden" id="signup-account-type" value="admin" />
+              </div>
+              <div id="wrap-invite-code" class="hidden rounded-xl border border-violet-200 bg-violet-50/70 p-2.5">
+                <label class="mb-1 block text-[11px] font-bold text-violet-800">Código de Convite do Administrador</label>
+                <input id="signup-invite-code" type="text" placeholder="Ex: AB12-CD34" class="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm font-bold uppercase tracking-wider text-slate-900 outline-none focus:border-violet-500" />
+                <p class="mt-1 text-[10px] text-violet-700">Peça esse código ao administrador que quer te adicionar na conta dele.</p>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-600">Nome / Apelido</label>
+                <input id="signup-name" type="text" required placeholder="Como quer ser chamado" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="mb-1 block text-xs font-semibold text-slate-600">Nome de usuário</label>
+                  <input id="signup-username" type="text" required placeholder="ex: joaosilva" oninput="checkUsernameAvailability()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+                  <p id="signup-username-status" class="mt-1 min-h-[14px] text-[10px] font-bold"></p>
+                </div>
+                <div>
+                  <label class="mb-1 block text-xs font-semibold text-slate-600">Celular</label>
+                  <input id="signup-phone" type="tel" placeholder="(17) 99999-9999" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+                </div>
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-600">E-mail (para recuperar senha)</label>
+                <input id="signup-email" type="email" required placeholder="nome@exemplo.com" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-600">Crie uma senha (6 a 20 caracteres)</label>
+                <div class="pwd-wrap"><input id="signup-password" type="password" minlength="6" maxlength="20" required placeholder="De 6 a 20 caracteres" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" /><button type="button" class="pwd-eye" onclick="togglePasswordVisibility('signup-password', this)" aria-label="Mostrar ou ocultar senha" title="Mostrar/ocultar senha"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+              </div>
+              <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/25 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99]">
+                Criar minha conta grátis
+              </button>
+              <p id="signup-msg" class="min-h-[18px] text-center text-xs font-semibold text-rose-600"></p>
+            </form>
+
+            <!-- Form Recuperar Senha -->
+            <form id="form-forgot" class="hidden space-y-3">
+              <p class="text-xs text-slate-500">Informe o seu e-mail cadastrado. Enviaremos um link para você criar uma nova senha.</p>
+              <div>
+                <label class="mb-1 block text-xs font-semibold text-slate-600">E-mail</label>
+                <input id="forgot-email" type="email" required placeholder="nome@exemplo.com" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-500 focus:bg-white" />
+              </div>
+              <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-md shadow-violet-600/25 transition hover:from-violet-700 hover:to-indigo-700 active:scale-[0.99]">
+                Enviar link de recuperação
+              </button>
+              <button type="button" onclick="switchAuthMode('login')" class="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
+                Voltar para Entrar
+              </button>
+              <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
+            </form>
+            <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v5.7</p>
+          </div>
         </div>
-        <button type="submit" class="w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-md shadow-violet-600/25 transition hover:from-violet-700 hover:to-indigo-700 active:scale-[0.99]">
-          Enviar link de recuperação
-        </button>
-        <button type="button" onclick="switchAuthMode('login')" class="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
-          Voltar para Entrar
-        </button>
-        <p id="forgot-msg" class="min-h-[18px] text-center text-xs font-semibold text-emerald-600"></p>
-      </form>
-      <p class="mt-4 text-center text-[10px] font-medium text-slate-400/70 select-none">v5.7</p>
-    </div>
+      </div>
+    </section>
+
+    <!-- Seção de Recursos -->
+    <section id="recursos" class="bg-white px-4 py-16 sm:py-20">
+      <div class="mx-auto max-w-6xl">
+        <div class="mx-auto max-w-2xl text-center">
+          <span class="rounded-full bg-violet-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-violet-700">Recursos</span>
+          <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Tudo o que você precisa para organizar suas contas</h2>
+          <p class="mt-2 text-sm text-slate-600 sm:text-base">Feito para funcionar com rapidez no celular e no computador, sem complicação.</p>
+        </div>
+
+        <div class="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="rounded-3xl border border-slate-200/80 bg-slate-50/70 p-6 shadow-soft transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-white">
+            <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-2xl">📊</div>
+            <h3 class="text-base font-extrabold text-slate-900">Controle de receitas, despesas e dívidas</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600">Acompanhe entradas, saídas, parcelamentos automáticos e status colorido (pago, pendente e atrasado) em tempo real.</p>
+          </div>
+          <div class="rounded-3xl border border-slate-200/80 bg-slate-50/70 p-6 shadow-soft transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-white">
+            <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-2xl">👥</div>
+            <h3 class="text-base font-extrabold text-slate-900">Convidados com acesso individual</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600">Gere códigos de convite para familiares ou clientes. Cada pessoa acessa apenas as próprias contas com total privacidade.</p>
+          </div>
+          <div class="rounded-3xl border border-slate-200/80 bg-slate-50/70 p-6 shadow-soft transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-white">
+            <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-2xl">📈</div>
+            <h3 class="text-base font-extrabold text-slate-900">Gráficos e saldo acumulativo</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600">Visualize sua evolução mensal e anual com comparações claras entre receitas, despesas e quanto ainda falta pagar.</p>
+          </div>
+          <div class="rounded-3xl border border-slate-200/80 bg-slate-50/70 p-6 shadow-soft transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-white">
+            <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-2xl">💸</div>
+            <h3 class="text-base font-extrabold text-slate-900">Empréstimos com comprovantes</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600">Registre valores emprestados e pagamentos recebidos com saldo automático e anexo de comprovantes.</p>
+          </div>
+          <div class="rounded-3xl border border-slate-200/80 bg-slate-50/70 p-6 shadow-soft transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-white">
+            <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-2xl">💬</div>
+            <h3 class="text-base font-extrabold text-slate-900">Chat privado e alertas de vencimento</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600">Converse direto dentro do sistema com confirmação de leitura, envio de fotos/arquivos e notificações de contas atrasadas.</p>
+          </div>
+          <div class="rounded-3xl border border-slate-200/80 bg-slate-50/70 p-6 shadow-soft transition hover:-translate-y-0.5 hover:border-violet-200 hover:bg-white">
+            <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-100 text-2xl">☁️</div>
+            <h3 class="text-base font-extrabold text-slate-900">Nuvem e backup seguro</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-slate-600">Seus dados ficam sincronizados na nuvem e você ainda pode exportar backups em JSON ou salvar no Google Drive.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seção de Planos e Preços -->
+    <section id="planos" class="bg-[#F4F5F9] px-4 py-16 sm:py-20">
+      <div class="mx-auto max-w-6xl">
+        <div class="mx-auto max-w-2xl text-center">
+          <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-emerald-700">Planos e Preços</span>
+          <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Escolha o plano ideal para você</h2>
+          <p class="mt-2 text-sm text-slate-600 sm:text-base">Comece com <strong>7 dias gratuitos</strong>. No plano anual você tem <strong>aproximadamente 2 meses de economia</strong>.</p>
+
+          <!-- Seletor Mensal / Anual -->
+          <div class="mt-6 inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
+            <button type="button" id="billing-btn-monthly" onclick="setLandingBilling('monthly')" class="rounded-xl bg-violet-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition">
+              Mensal
+            </button>
+            <button type="button" id="billing-btn-yearly" onclick="setLandingBilling('yearly')" class="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-slate-600 transition hover:text-slate-900">
+              <span>Anual</span>
+              <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">~2 meses grátis</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <!-- START -->
+          <div class="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-soft">
+            <div>
+              <h3 class="text-lg font-extrabold tracking-tight text-slate-900">START</h3>
+              <p class="mt-1 text-xs text-slate-500">Para quem está começando a organizar as finanças.</p>
+              <div class="mt-5">
+                <p class="text-3xl font-extrabold text-slate-900">
+                  <span data-price-monthly="R$ 19,90" data-price-yearly="R$ 199,00">R$ 19,90</span>
+                  <span class="text-xs font-semibold text-slate-500" data-period-monthly="/mês" data-period-yearly="/ano">/mês</span>
+                </p>
+                <p class="mt-1 text-[11px] font-semibold text-emerald-700" data-sub-monthly="Ou R$ 199,00 por ano (~2 meses de economia)" data-sub-yearly="Equivalente a ~2 meses grátis (R$ 19,90/mês no plano mensal)">
+                  Ou R$ 199,00 por ano (~2 meses de economia)
+                </p>
+              </div>
+              <ul class="mt-6 space-y-3 text-sm text-slate-700">
+                <li class="flex items-start gap-2.5"><span class="font-bold text-emerald-600">✓</span><span>Até <strong>2 convidados</strong></span></li>
+                <li class="flex items-start gap-2.5"><span class="font-bold text-emerald-600">✓</span><span>Até <strong>50 lançamentos ativos</strong></span></li>
+                <li class="flex items-start gap-2.5"><span class="font-bold text-emerald-600">✓</span><span>Controle básico de receitas, despesas e dívidas</span></li>
+              </ul>
+            </div>
+            <button type="button" onclick="scrollToAuth('signup')" class="mt-8 w-full rounded-2xl border border-slate-200 bg-slate-900 py-3 text-sm font-bold text-white transition hover:bg-slate-800">
+              Começar 7 dias grátis
+            </button>
+          </div>
+
+          <!-- PLUS -->
+          <div class="relative flex flex-col justify-between rounded-3xl border-2 border-violet-600 bg-white p-6 shadow-xl shadow-violet-600/10">
+            <span class="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-md">
+              Mais Popular
+            </span>
+            <div>
+              <h3 class="text-lg font-extrabold tracking-tight text-violet-700">PLUS</h3>
+              <p class="mt-1 text-xs text-slate-500">Para quem quer controle completo sem limites.</p>
+              <div class="mt-5">
+                <p class="text-3xl font-extrabold text-slate-900">
+                  <span data-price-monthly="R$ 29,90" data-price-yearly="R$ 299,00">R$ 29,90</span>
+                  <span class="text-xs font-semibold text-slate-500" data-period-monthly="/mês" data-period-yearly="/ano">/mês</span>
+                </p>
+                <p class="mt-1 text-[11px] font-semibold text-emerald-700" data-sub-monthly="Ou R$ 299,00 por ano (~2 meses de economia)" data-sub-yearly="Equivalente a ~2 meses grátis (R$ 29,90/mês no plano mensal)">
+                  Ou R$ 299,00 por ano (~2 meses de economia)
+                </p>
+              </div>
+              <ul class="mt-6 space-y-3 text-sm text-slate-700">
+                <li class="flex items-start gap-2.5"><span class="font-bold text-emerald-600">✓</span><span>Até <strong>10 convidados</strong></span></li>
+                <li class="flex items-start gap-2.5"><span class="font-bold text-emerald-600">✓</span><span><strong>Lançamentos ilimitados</strong></span></li>
+                <li class="flex items-start gap-2.5"><span class="font-bold text-emerald-600">✓</span><span>Gráficos, relatórios e ferramentas financeiras avançadas</span></li>
+              </ul>
+            </div>
+            <button type="button" onclick="scrollToAuth('signup')" class="mt-8 w-full rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-lg shadow-violet-600/25 transition hover:from-violet-700 hover:to-indigo-700">
+              Começar 7 dias grátis
+            </button>
+          </div>
+
+          <!-- BLACK -->
+          <div class="flex flex-col justify-between rounded-3xl border border-slate-800 bg-slate-950 p-6 text-white shadow-xl">
+            <div>
+              <div class="flex items-center justify-between">
+                <h3 class="text-lg font-extrabold tracking-tight text-amber-300">BLACK</h3>
+                <span class="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300 ring-1 ring-amber-400/30">PREMIUM</span>
+              </div>
+              <p class="mt-1 text-xs text-slate-400">Poder máximo para famílias grandes e gestão profissional.</p>
+              <div class="mt-5">
+                <p class="text-3xl font-extrabold text-white">
+                  <span data-price-monthly="R$ 49,90" data-price-yearly="R$ 499,00">R$ 49,90</span>
+                  <span class="text-xs font-semibold text-slate-400" data-period-monthly="/mês" data-period-yearly="/ano">/mês</span>
+                </p>
+                <p class="mt-1 text-[11px] font-semibold text-emerald-400" data-sub-monthly="Ou R$ 499,00 por ano (~2 meses de economia)" data-sub-yearly="Equivalente a ~2 meses grátis (R$ 49,90/mês no plano mensal)">
+                  Ou R$ 499,00 por ano (~2 meses de economia)
+                </p>
+              </div>
+              <ul class="mt-6 space-y-3 text-sm text-slate-200">
+                <li class="flex items-start gap-2.5"><span class="font-bold text-amber-300">✓</span><span><strong>Convidados ilimitados</strong></span></li>
+                <li class="flex items-start gap-2.5"><span class="font-bold text-amber-300">✓</span><span><strong>Lançamentos ilimitados</strong></span></li>
+                <li class="flex items-start gap-2.5"><span class="font-bold text-amber-300">✓</span><span>Acesso a todas as ferramentas e recursos premium</span></li>
+                <li class="flex items-start gap-2.5"><span class="font-bold text-amber-300">✓</span><span><strong>Atendimento prioritário</strong></span></li>
+              </ul>
+            </div>
+            <button type="button" onclick="scrollToAuth('signup')" class="mt-8 w-full rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 py-3 text-sm font-extrabold text-slate-950 transition hover:from-amber-300 hover:to-yellow-400">
+              Começar 7 dias grátis
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seção FAQ -->
+    <section id="faq" class="bg-white px-4 py-16 sm:py-20">
+      <div class="mx-auto max-w-3xl">
+        <div class="text-center">
+          <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-indigo-700">FAQ</span>
+          <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Perguntas Frequentes</h2>
+        </div>
+
+        <div class="mt-8 space-y-3">
+          <details class="group rounded-2xl border border-slate-200 bg-slate-50 p-4 open:bg-white open:shadow-soft">
+            <summary class="flex cursor-pointer list-none items-center justify-between text-sm font-extrabold text-slate-900">
+              <span>Como funcionam os 7 dias gratuitos?</span>
+              <span class="text-violet-600 transition group-open:rotate-45">+</span>
+            </summary>
+            <p class="mt-2.5 text-sm leading-relaxed text-slate-600">Você cria sua conta gratuitamente e pode testar o sistema na prática por 7 dias antes de escolher o plano ideal para o seu dia a dia.</p>
+          </details>
+
+          <details class="group rounded-2xl border border-slate-200 bg-slate-50 p-4 open:bg-white open:shadow-soft">
+            <summary class="flex cursor-pointer list-none items-center justify-between text-sm font-extrabold text-slate-900">
+              <span>Qual é a vantagem do plano anual?</span>
+              <span class="text-violet-600 transition group-open:rotate-45">+</span>
+            </summary>
+            <p class="mt-2.5 text-sm leading-relaxed text-slate-600">No plano anual você paga o valor equivalente a 10 mensalidades e usa por 12 meses — o que representa aproximadamente 2 meses de economia em todos os planos (START, PLUS e BLACK).</p>
+          </details>
+
+          <details class="group rounded-2xl border border-slate-200 bg-slate-50 p-4 open:bg-white open:shadow-soft">
+            <summary class="flex cursor-pointer list-none items-center justify-between text-sm font-extrabold text-slate-900">
+              <span>Os meus convidados conseguem ver as contas de outras pessoas?</span>
+              <span class="text-violet-600 transition group-open:rotate-45">+</span>
+            </summary>
+            <p class="mt-2.5 text-sm leading-relaxed text-slate-600">Não. Cada convidado entra com o próprio login via código de convite e visualiza exclusivamente as contas e o chat vinculados ao perfil dele.</p>
+          </details>
+
+          <details class="group rounded-2xl border border-slate-200 bg-slate-50 p-4 open:bg-white open:shadow-soft">
+            <summary class="flex cursor-pointer list-none items-center justify-between text-sm font-extrabold text-slate-900">
+              <span>Funciona tanto no celular quanto no computador?</span>
+              <span class="text-violet-600 transition group-open:rotate-45">+</span>
+            </summary>
+            <p class="mt-2.5 text-sm leading-relaxed text-slate-600">Sim! O Gatão de Contas é totalmente responsivo e funciona direto no navegador do celular e do computador, com sincronização em tempo real.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="border-t border-white/10 bg-slate-950 px-4 py-10 text-center text-slate-400">
+      <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
+        <div class="flex items-center gap-2 text-white">
+          <span class="text-xl">🐱</span>
+          <span class="text-sm font-extrabold">Gatão <span class="text-violet-400">de Contas</span></span>
+        </div>
+        <p class="text-xs">© 2027 Gatão de Contas. Todos os direitos reservados.</p>
+        <div class="flex items-center gap-4 text-xs font-semibold">
+          <a href="#recursos" class="hover:text-white">Recursos</a>
+          <a href="#planos" class="hover:text-white">Planos</a>
+          <button type="button" onclick="scrollToAuth('login')" class="hover:text-white">Entrar</button>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <!-- App -->
@@ -4814,5 +5079,36 @@ ${content}
   });
 </script>
 
+
+<script>
+  function scrollToAuth(mode) {
+    if (typeof switchAuthMode === 'function') switchAuthMode(mode || 'login');
+    const card = document.getElementById('auth-card-container');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function setLandingBilling(cycle) {
+    const isYearly = cycle === 'yearly';
+    const bM = document.getElementById('billing-btn-monthly');
+    const bY = document.getElementById('billing-btn-yearly');
+    if (bM && bY) {
+      bM.className = !isYearly
+        ? 'rounded-xl bg-violet-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition'
+        : 'rounded-xl px-4 py-2 text-xs font-bold text-slate-600 transition hover:text-slate-900';
+      bY.className = isYearly
+        ? 'inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition'
+        : 'inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-slate-600 transition hover:text-slate-900';
+    }
+    document.querySelectorAll('[data-price-monthly]').forEach((el) => {
+      el.textContent = isYearly ? el.getAttribute('data-price-yearly') : el.getAttribute('data-price-monthly');
+    });
+    document.querySelectorAll('[data-period-monthly]').forEach((el) => {
+      el.textContent = isYearly ? el.getAttribute('data-period-yearly') : el.getAttribute('data-period-monthly');
+    });
+    document.querySelectorAll('[data-sub-monthly]').forEach((el) => {
+      el.textContent = isYearly ? el.getAttribute('data-sub-yearly') : el.getAttribute('data-sub-monthly');
+    });
+  }
+</script>
 </body>
 </html>
