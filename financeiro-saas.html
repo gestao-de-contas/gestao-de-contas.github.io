@@ -372,14 +372,43 @@ async function verifyFinanceAccess() {
   const denied = document.getElementById('access-denied');
   const msg = document.getElementById('access-denied-msg');
   const shell = document.getElementById('finance-shell');
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) { msg.textContent = 'Inicie sessão como Administrador da Plataforma para aceder.'; return false; }
-  const { data: allowed, error } = await sb.rpc('is_platform_finance_admin');
-  if (error || !allowed) { msg.textContent = 'Acesso negado pelo backend/Supabase (permissão Financeiro SaaS não autorizada).'; return false; }
-  denied.classList.add('hidden');
-  shell.classList.remove('hidden');
-  document.getElementById('finance-actor-label').textContent = `Operador autorizado: ${user.email || user.id}`;
-  return true;
+
+  try {
+    let { data: { session }, error: sessError } = await sb.auth.getSession();
+    if (sessError) {
+      msg.textContent = `Erro ao ler sessão: ${sessError.message}`;
+      return false;
+    }
+    if (!session) {
+      // Aguarda brevemente caso o Supabase esteja restaurando o token no storage
+      await new Promise((r) => setTimeout(r, 400));
+      ({ data: { session } } = await sb.auth.getSession());
+    }
+
+    const { data: { user }, error: authError } = await sb.auth.getUser();
+    if (authError || !user) {
+      msg.textContent = 'Sem sessão ativa neste domínio. Entra primeiro no App (index.html) com a conta de Administrador.';
+      return false;
+    }
+
+    const { data: allowed, error } = await sb.rpc('is_platform_finance_admin');
+    if (error) {
+      msg.textContent = `Falha na RPC is_platform_finance_admin: ${error.message}`;
+      return false;
+    }
+    if (!allowed) {
+      msg.textContent = `Conta sem permissão Financeiro SaaS (${user.email || user.id}).`;
+      return false;
+    }
+
+    denied.classList.add('hidden');
+    shell.classList.remove('hidden');
+    document.getElementById('finance-actor-label').textContent = `Operador autorizado: ${user.email || user.id}`;
+    return true;
+  } catch (err) {
+    msg.textContent = `Erro inesperado na verificação: ${err?.message || err}`;
+    return false;
+  }
 }
 
 function switchFinanceTab(tab) {
@@ -658,8 +687,7 @@ function renderPlansTab() {
               <label class="block text-slate-400">Convidados (vazio = ilim.)<input id="plan-p-${k}" type="number" min="0" value="${pl.max_people ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
               <label class="block text-slate-400">Lançam. (vazio = ilim.)<input id="plan-t-${k}" type="number" min="0" value="${pl.max_transactions ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
             </div>
-            <label class="block text-slate-400">Recursos (1 por linha)<textarea id="plan-f-${k}" rows="3" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('
-'))}</textarea></label>
+            <label class="block text-slate-400">Recursos (1 por linha)<textarea id="plan-f-${k}" rows="3" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('\n'))}</textarea></label>
             <div class="flex flex-wrap items-center gap-4 pt-1">
               <label class="flex items-center gap-1.5 text-slate-200"><input id="plan-active-${k}" type="checkbox" ${pl.is_active ? 'checked' : ''} /> Ativo</label>
               <label class="flex items-center gap-1.5 text-amber-300"><input id="plan-featured-${k}" type="checkbox" ${pl.is_featured ? 'checked' : ''} /> Destaque</label>
@@ -685,8 +713,7 @@ async function savePlanConfig(planId) {
   const maxPeople = rawPeople === '' ? null : parseInt(rawPeople, 10);
   const rawTx = document.getElementById('plan-t-' + k).value.trim();
   const maxTx = rawTx === '' ? null : parseInt(rawTx, 10);
-  const features = document.getElementById('plan-f-' + k).value.split('
-').map((s) => s.trim()).filter(Boolean);
+  const features = document.getElementById('plan-f-' + k).value.split('\n').map((s) => s.trim()).filter(Boolean);
   const isActive = document.getElementById('plan-active-' + k).checked;
   const isFeatured = document.getElementById('plan-featured-' + k).checked;
   const reason = (document.getElementById('plan-reason-' + k).value || '').trim();
@@ -739,10 +766,23 @@ function renderFinanceTab() {
   return renderOverviewTab();
 }
 
-window.addEventListener('DOMContentLoaded', async () => {
+let financeBooted = false;
+async function bootFinancePanel() {
+  if (financeBooted) return;
   if (await verifyFinanceAccess()) {
+    financeBooted = true;
     await refreshAllFinance();
   }
+}
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED')) {
+    bootFinancePanel();
+  }
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  bootFinancePanel();
 });
   </script>
 </body>
