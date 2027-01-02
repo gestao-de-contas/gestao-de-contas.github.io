@@ -14,7 +14,7 @@
     <div class="w-full max-w-md rounded-3xl border border-white/10 bg-slate-900 p-6 text-center space-y-4">
       <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/15 text-xl text-rose-300">🔒</div>
       <h1 class="text-lg font-extrabold text-white">Área Restrita</h1>
-      <p id="access-denied-msg" class="text-xs text-slate-400">A verificar permissão de Administrador da Plataforma...</p>
+      <p id="access-denied-msg" class="text-xs text-slate-400">Verificando permissão de Administrador da Plataforma...</p>
       <a href="index.html" class="inline-block rounded-xl bg-violet-600 px-4 py-2 text-xs font-bold text-white hover:bg-violet-500">← Voltar ao App</a>
     </div>
   </div>
@@ -36,9 +36,6 @@
       </div>
     </header>
 
-    <!-- Banner de diagnóstico Supabase / RLS (evita falsos zeros silenciosos) -->
-    <div id="finance-diagnostics" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-100 space-y-1"></div>
-
     <nav class="flex flex-wrap gap-2">
       <button type="button" data-ftab="overview" onclick="switchFinanceTab('overview')" class="ftab rounded-xl bg-violet-600 px-4 py-2 text-xs font-bold text-white shadow-sm">Visão Geral</button>
       <button type="button" data-ftab="clients" onclick="switchFinanceTab('clients')" class="ftab rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800">Clientes</button>
@@ -51,29 +48,35 @@
     <main id="finance-content" class="space-y-4"></main>
   </div>
 
-  <!-- Drawers -->
+  <!-- Drawer / Painel Lateral de Detalhes do Cliente (Etapa 2) -->
   <div id="client-detail-drawer" class="hidden fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs">
     <div class="relative h-full w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-900 p-5 space-y-4">
       <div id="client-drawer-body" class="space-y-4"></div>
     </div>
   </div>
+
+  <!-- Drawer / Painel Lateral de Detalhes da Assinatura (Etapa 3) -->
   <div id="sub-detail-drawer" class="hidden fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs">
     <div class="relative h-full w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-900 p-5 space-y-4">
       <div id="sub-drawer-body" class="space-y-4"></div>
     </div>
   </div>
+
+  <!-- Drawer / Painel Lateral de Detalhes do Pagamento (Etapa 4) -->
   <div id="payment-detail-drawer" class="hidden fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs">
     <div class="relative h-full w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-900 p-5 space-y-4">
       <div id="payment-drawer-body" class="space-y-4"></div>
     </div>
   </div>
+
+  <!-- Drawer / Painel Lateral de Detalhes do Evento de Auditoria (Etapa 6) -->
   <div id="audit-detail-drawer" class="hidden fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs">
     <div class="relative h-full w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-900 p-5 space-y-4">
       <div id="audit-drawer-body" class="space-y-4"></div>
     </div>
   </div>
 
-  <!-- Modal de Confirmação -->
+  <!-- Modal de Confirmação Obrigatória de Ação Administrativa -->
   <div id="admin-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
     <div class="w-full max-w-md rounded-3xl border border-white/15 bg-slate-900 p-5 space-y-4 text-xs">
       <h3 class="text-sm font-extrabold text-amber-300">Confirmar Ação Administrativa</h3>
@@ -92,7 +95,6 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const domId = (s) => String(s ?? '').replace(/[^a-zA-Z0-9_-]/g, '_');
 
 let chartRevenueInstance = null;
 let chartPlansInstance = null;
@@ -105,33 +107,16 @@ let finState = {
   plans: [],
   planHistory: [],
   auditLogs: [],
-  diagnostics: [],
+  search: '',
+  paymentStatusFilter: 'all',
   periodFilter: 'this_year',
   customStart: '',
   customEnd: '',
-  loading: false,
-  clientFilters: { search: '', plan: 'all', status: 'all', alert: 'all', sortBy: 'created_desc' },
-  clientGuests: {},
-  clientNotes: {},
-  selectedClientId: null,
-  pendingAdminAction: null,
-  subFilters: { search: '', plan: 'all', cycle: 'all', status: 'all', duePeriod: 'all', sortBy: 'due_asc' },
-  selectedSubId: null,
-  paymentFilters: { search: '', plan: 'all', status: 'all', method: 'all', period: 'all', customStart: '', customEnd: '', sortBy: 'date_desc' },
-  selectedPaymentId: null,
-  paymentSubView: 'list',
-  auditFilters: { search: '', category: 'all', actor: 'all', action: 'all', outcome: 'all', period: 'all', customStart: '', customEnd: '', sortBy: 'date_desc', page: 1, pageSize: 20 },
-  selectedAuditId: null
+  loading: false
 };
 
-function parseValidDate(val) {
-  if (!val) return null;
-  const d = new Date(val);
-  return isNaN(d.getTime()) ? null : d;
-}
-
 function getPaymentEffectiveDate(p) {
-  return parseValidDate(p.paid_at || p.approved_at || p.created_at) || new Date(0);
+  return new Date(p.paid_at || p.approved_at || p.created_at);
 }
 
 function isApprovedRevenuePayment(p) {
@@ -167,9 +152,16 @@ function getPeriodRange() {
   const now = new Date();
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
   const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+
   if (finState.periodFilter === 'today') return { start: startOfDay(now), end: endOfDay(now), label: 'Hoje' };
-  if (finState.periodFilter === '7d') { const s = new Date(now); s.setDate(s.getDate() - 6); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 7 dias' }; }
-  if (finState.periodFilter === '30d') { const s = new Date(now); s.setDate(s.getDate() - 29); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 30 dias' }; }
+  if (finState.periodFilter === '7d') {
+    const s = new Date(now); s.setDate(s.getDate() - 6);
+    return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 7 dias' };
+  }
+  if (finState.periodFilter === '30d') {
+    const s = new Date(now); s.setDate(s.getDate() - 29);
+    return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 30 dias' };
+  }
   if (finState.periodFilter === 'this_month') return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: endOfDay(now), label: 'Este mês' };
   if (finState.periodFilter === 'this_year') return { start: new Date(now.getFullYear(), 0, 1), end: endOfDay(now), label: 'Este ano' };
   if (finState.periodFilter === 'custom' && finState.customStart && finState.customEnd) {
@@ -189,54 +181,6 @@ function inRange(dateObj, range) {
   return true;
 }
 
-function renderDiagnosticsBanner() {
-  const el = document.getElementById('finance-diagnostics');
-  if (!el) return;
-  if (!finState.diagnostics.length) {
-    el.classList.add('hidden');
-    el.innerHTML = '';
-    return;
-  }
-  el.classList.remove('hidden');
-  el.innerHTML = `
-    <p class="font-extrabold text-amber-300">⚠️ Aviso de consulta / RLS no Supabase (${finState.diagnostics.length})</p>
-    <ul class="list-disc pl-5 space-y-0.5 text-[11px] text-amber-100/90">
-      ${finState.diagnostics.map((d) => `<li><strong>${esc(d.source)}:</strong> ${esc(d.message)}</li>`).join('')}
-    </ul>
-  `;
-}
-
-function getPaymentClientInfo(p) {
-  const cli = finState.clients.find((c) => c.user_id === p.user_id);
-  return {
-    name: cli?.full_name || cli?.email || (p.user_id ? `Cliente ${String(p.user_id).slice(0, 8)}` : 'Cliente'),
-    email: cli?.email || ''
-  };
-}
-
-function getPaymentMethodLabel(m) {
-  const s = String(m || '').toLowerCase();
-  if (s.includes('pix')) return 'PIX';
-  if (s.includes('credit') || s.includes('card')) return 'Cartão';
-  if (s.includes('manual') || s.includes('admin')) return 'Manual';
-  return m || '—';
-}
-
-function getPaymentStatusLabel(st) {
-  const s = String(st || '').toLowerCase();
-  const map = {
-    approved: 'Aprovado',
-    pending: 'Pendente',
-    in_process: 'Em processamento',
-    authorized: 'Autorizado',
-    rejected: 'Recusado',
-    cancelled: 'Cancelado',
-    refunded: 'Estornado',
-    charged_back: 'Chargeback'
-  };
-  return map[s] || st || '—';
-}
-
 function computeOverviewMetrics() {
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
@@ -246,10 +190,7 @@ function computeOverviewMetrics() {
 
   const approvedUnique = deduplicateApprovedPayments(finState.payments);
   const periodApproved = approvedUnique.filter((p) => inRange(getPaymentEffectiveDate(p), range));
-  const periodPaymentsAll = finState.payments.filter((p) => {
-    const dt = parseValidDate(p.created_at);
-    return dt ? inRange(dt, range) : !range.start && !range.end;
-  });
+  const periodPaymentsAll = finState.payments.filter((p) => inRange(new Date(p.created_at), range));
 
   let revToday = 0, revMonth = 0, revYear = 0;
   for (const p of approvedUnique) {
@@ -278,9 +219,8 @@ function computeOverviewMetrics() {
 
   const expiringSoon = finState.clients
     .filter((c) => {
-      const endDt = parseValidDate(c.current_period_end);
-      if (!endDt || c.status === 'canceled') return false;
-      const diffDays = Math.ceil((endDt - now) / (1000 * 60 * 60 * 24));
+      if (!c.current_period_end || c.status === 'canceled') return false;
+      const diffDays = Math.ceil((new Date(c.current_period_end) - now) / (1000 * 60 * 60 * 24));
       return diffDays >= -3 && diffDays <= 14;
     })
     .sort((a, b) => new Date(a.current_period_end) - new Date(b.current_period_end));
@@ -308,7 +248,8 @@ function computeOverviewMetrics() {
     pendingCount: pendingList.length, pendingTotal,
     totalClients, trialing, active, pastDue, canceled,
     recentPayments: periodPaymentsAll.slice(0, 10),
-    expiringSoon, problemPayments, monthLabels, monthlySeries, activeByPlan
+    expiringSoon, problemPayments, monthLabels, monthlySeries, activeByPlan,
+    duplicateSkipped: finState.payments.filter(isApprovedRevenuePayment).length - approvedUnique.length
   };
 }
 
@@ -317,32 +258,13 @@ function renderOverviewCharts(metrics) {
   const revCtx = document.getElementById('chart-monthly-revenue');
   if (revCtx) {
     if (chartRevenueInstance) chartRevenueInstance.destroy();
-    const maxVal = Math.max(...metrics.monthlySeries, 0);
     chartRevenueInstance = new Chart(revCtx, {
       type: 'bar',
       data: {
         labels: metrics.monthLabels,
-        datasets: [{
-          label: 'Receita recebida (R$)',
-          data: metrics.monthlySeries,
-          backgroundColor: 'rgba(139, 92, 246, 0.7)',
-          borderColor: 'rgba(167, 139, 250, 1)',
-          borderWidth: 1,
-          borderRadius: 8
-        }]
+        datasets: [{ label: 'Receita recebida (R$)', data: metrics.monthlySeries, backgroundColor: 'rgba(139, 92, 246, 0.7)', borderColor: 'rgba(167, 139, 250, 1)', borderWidth: 1, borderRadius: 8 }]
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          y: {
-            beginAtZero: true,
-            suggestedMax: maxVal === 0 ? 100 : undefined,
-            ticks: { callback: (v) => brl(v) }
-          }
-        }
-      }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
     });
   }
   const planCtx = document.getElementById('chart-plans-dist');
@@ -354,14 +276,7 @@ function renderOverviewCharts(metrics) {
       type: 'doughnut',
       data: {
         labels: hasData ? ['Start', 'Plus', 'Black'] : ['Sem assinantes ativos'],
-        datasets: [{
-          data: hasData ? values : [1],
-          backgroundColor: hasData
-            ? ['rgba(56, 189, 248, 0.85)', 'rgba(139, 92, 246, 0.85)', 'rgba(245, 158, 11, 0.85)']
-            : ['rgba(51, 65, 85, 0.6)'],
-          borderColor: '#0f172a',
-          borderWidth: 2
-        }]
+        datasets: [{ data: hasData ? values : [1], backgroundColor: hasData ? ['rgba(56, 189, 248, 0.85)', 'rgba(139, 92, 246, 0.85)', 'rgba(245, 158, 11, 0.85)'] : ['rgba(51, 65, 85, 0.6)'], borderColor: '#0f172a', borderWidth: 2 }]
       },
       options: { responsive: true, maintainAspectRatio: false, cutout: '66%' }
     });
@@ -372,43 +287,14 @@ async function verifyFinanceAccess() {
   const denied = document.getElementById('access-denied');
   const msg = document.getElementById('access-denied-msg');
   const shell = document.getElementById('finance-shell');
-
-  try {
-    let { data: { session }, error: sessError } = await sb.auth.getSession();
-    if (sessError) {
-      msg.textContent = `Erro ao ler sessão: ${sessError.message}`;
-      return false;
-    }
-    if (!session) {
-      // Aguarda brevemente caso o Supabase esteja restaurando o token no storage
-      await new Promise((r) => setTimeout(r, 400));
-      ({ data: { session } } = await sb.auth.getSession());
-    }
-
-    const { data: { user }, error: authError } = await sb.auth.getUser();
-    if (authError || !user) {
-      msg.textContent = 'Sem sessão ativa neste domínio. Entra primeiro no App (index.html) com a conta de Administrador.';
-      return false;
-    }
-
-    const { data: allowed, error } = await sb.rpc('is_platform_finance_admin');
-    if (error) {
-      msg.textContent = `Falha na RPC is_platform_finance_admin: ${error.message}`;
-      return false;
-    }
-    if (!allowed) {
-      msg.textContent = `Conta sem permissão Financeiro SaaS (${user.email || user.id}).`;
-      return false;
-    }
-
-    denied.classList.add('hidden');
-    shell.classList.remove('hidden');
-    document.getElementById('finance-actor-label').textContent = `Operador autorizado: ${user.email || user.id}`;
-    return true;
-  } catch (err) {
-    msg.textContent = `Erro inesperado na verificação: ${err?.message || err}`;
-    return false;
-  }
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) { msg.textContent = 'Faça login como Administrador da Plataforma para acessar.'; return false; }
+  const { data: allowed, error } = await sb.rpc('is_platform_finance_admin');
+  if (error || !allowed) { msg.textContent = 'Acesso negado pelo backend/Supabase (permissão Financeiro SaaS não autorizada).'; return false; }
+  denied.classList.add('hidden');
+  shell.classList.remove('hidden');
+  document.getElementById('finance-actor-label').textContent = `Operador autorizado: ${user.email || user.id}`;
+  return true;
 }
 
 function switchFinanceTab(tab) {
@@ -425,7 +311,7 @@ function switchFinanceTab(tab) {
 async function refreshAllFinance() {
   finState.loading = true;
   const btn = document.getElementById('btn-refresh-finance');
-  if (btn) { btn.disabled = true; btn.textContent = 'A atualizar...'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Atualizando...'; }
 
   const [dashRes, cliRes, payRes, plansRes, histRes, audRes] = await Promise.all([
     sb.rpc('saas_finance_dashboard'),
@@ -435,21 +321,6 @@ async function refreshAllFinance() {
     sb.from('saas_plan_history').select('*').order('created_at', { ascending: false }).limit(100),
     sb.from('saas_audit_logs').select('*').order('created_at', { ascending: false }).limit(200)
   ]);
-
-  const diags = [];
-  const checks = [
-    ['RPC saas_finance_dashboard', dashRes],
-    ['RPC saas_finance_clients', cliRes],
-    ['Tabela billing_payments', payRes],
-    ['Tabela saas_plans', plansRes],
-    ['Tabela saas_plan_history', histRes],
-    ['Tabela saas_audit_logs', audRes]
-  ];
-  for (const [label, res] of checks) {
-    if (res.error) diags.push({ source: label, message: res.error.message || 'Erro de consulta/RLS' });
-  }
-  finState.diagnostics = diags;
-  renderDiagnosticsBanner();
 
   if (!dashRes.error) finState.dashboard = dashRes.data;
   if (!cliRes.error && Array.isArray(cliRes.data)) finState.clients = cliRes.data;
@@ -473,253 +344,186 @@ function statusBadge(status) {
   return 'bg-rose-500/15 text-rose-300 ring-rose-500/30';
 }
 
-function renderOverviewTab() {
+function renderFinanceTab() {
   const box = document.getElementById('finance-content');
-  const m = computeOverviewMetrics();
-  const activeByPlanList = [
-    { id: 'start', label: 'Start', count: m.activeByPlan.start, rev: m.byPlan.start, cnt: m.byPlanCount.start },
-    { id: 'plus', label: 'Plus', count: m.activeByPlan.plus, rev: m.byPlan.plus, cnt: m.byPlanCount.plus },
-    { id: 'black', label: 'Black', count: m.activeByPlan.black, rev: m.byPlan.black, cnt: m.byPlanCount.black }
-  ];
-  box.innerHTML = `
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3.5">
-      <div class="flex flex-wrap items-center gap-1.5">
-        ${[
-          { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' }, { id: '30d', label: '30 dias' },
-          { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' }, { id: 'all', label: 'Tudo' }, { id: 'custom', label: 'Personalizado' }
-        ].map((f) => `<button type="button" onclick="finState.periodFilter='${f.id}'; renderFinanceTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${finState.periodFilter === f.id ? 'bg-violet-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${f.label}</button>`).join('')}
-        ${finState.periodFilter === 'custom' ? `
-          <input type="date" value="${esc(finState.customStart)}" onchange="finState.customStart=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
-          <input type="date" value="${esc(finState.customEnd)}" onchange="finState.customEnd=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
-        ` : ''}
-      </div>
-      <div class="flex items-center gap-2">
-        <span class="text-[11px] text-slate-400">Período: <strong class="text-slate-200">${esc(m.range.label)}</strong></span>
-        <button type="button" onclick="refreshAllFinance()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700">↻</button>
-      </div>
-    </div>
+  if (!box) return;
 
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido hoje</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revToday)}</p></div>
-      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido no mês</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revMonth)}</p></div>
-      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4"><p class="text-[11px] text-violet-300">Faturamento recebido no ano</p><p class="mt-1 text-2xl font-extrabold text-violet-300">${brl(m.revYear)}</p></div>
-      <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-4"><p class="text-[11px] text-amber-300">Pagamentos pendentes</p><p class="mt-1 text-2xl font-extrabold text-amber-300">${m.pendingCount}</p><p class="mt-1 text-[10px] text-amber-200/80">Valor em aberto: <strong>${brl(m.pendingTotal)}</strong></p></div>
-    </div>
-
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Total de clientes</p><p class="mt-1 text-xl font-extrabold text-white">${m.totalClients}</p></div>
-      <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Em período de teste</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${m.trialing}</p></div>
-      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Assinaturas ativas</p><p class="mt-1 text-xl font-extrabold text-emerald-300">${m.active}</p></div>
-      <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Vencidas / Suspensas</p><p class="mt-1 text-xl font-extrabold text-amber-300">${m.pastDue}</p></div>
-      <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Canceladas</p><p class="mt-1 text-xl font-extrabold text-rose-300">${m.canceled}</p></div>
-    </div>
-
-    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-      ${activeByPlanList.map((p) => `
-        <div class="rounded-2xl border border-white/10 bg-slate-900 p-4 flex items-center justify-between">
-          <div><p class="text-[11px] uppercase font-bold text-violet-300">Plano ${p.label}</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${brl(p.rev)}</p><p class="text-[10px] text-slate-400">${p.cnt} aprovados no período</p></div>
-          <span class="rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-200">${p.count} ativos</span>
+  if (finState.tab === 'overview') {
+    const m = computeOverviewMetrics();
+    const activeByPlanList = [
+      { id: 'start', label: 'Start', count: m.activeByPlan.start, rev: m.byPlan.start, cnt: m.byPlanCount.start },
+      { id: 'plus', label: 'Plus', count: m.activeByPlan.plus, rev: m.byPlan.plus, cnt: m.byPlanCount.plus },
+      { id: 'black', label: 'Black', count: m.activeByPlan.black, rev: m.byPlan.black, cnt: m.byPlanCount.black }
+    ];
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${[
+            { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' }, { id: '30d', label: '30 dias' },
+            { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' }, { id: 'all', label: 'Tudo' }, { id: 'custom', label: 'Personalizado' }
+          ].map((f) => `<button type="button" onclick="finState.periodFilter='${f.id}'; renderFinanceTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${finState.periodFilter === f.id ? 'bg-violet-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${f.label}</button>`).join('')}
+          ${finState.periodFilter === 'custom' ? `
+            <input type="date" value="${esc(finState.customStart)}" onchange="finState.customStart=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+            <input type="date" value="${esc(finState.customEnd)}" onchange="finState.customEnd=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+          ` : ''}
         </div>
-      `).join('')}
-    </div>
-
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div class="rounded-3xl border border-white/10 bg-slate-900 p-5 lg:col-span-2"><h2 class="text-sm font-extrabold text-white">Faturamento Mensal (${new Date().getFullYear()})</h2><div class="mt-3 h-56"><canvas id="chart-monthly-revenue"></canvas></div></div>
-      <div class="rounded-3xl border border-white/10 bg-slate-900 p-5"><h2 class="text-sm font-extrabold text-white">Distribuição dos Planos</h2><div class="mt-3 h-56"><canvas id="chart-plans-dist"></canvas></div></div>
-    </div>
-
-    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      <div class="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
-        <h3 class="font-extrabold text-white">Últimos Pagamentos (${m.recentPayments.length})</h3>
-        <button type="button" onclick="switchFinanceTab('payments')" class="text-[11px] font-bold text-violet-300 hover:underline">Ver todos →</button>
-      </div>
-      ${m.recentPayments.length ? `
-        <div class="divide-y divide-white/5 text-xs">
-          ${m.recentPayments.map((p) => {
-            const info = getPaymentClientInfo(p);
-            return `
-              <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/40 cursor-pointer" onclick="switchFinanceTab('payments'); openPaymentDrawer('${esc(p.id)}');">
-                <div><p class="font-bold text-white">${esc(info.name)} <span class="text-[10px] uppercase text-violet-300">(${esc(p.plan_id || '—')})</span></p><p class="text-[10px] text-slate-400">${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : '—'} · ${esc(getPaymentMethodLabel(p.payment_method))}</p></div>
-                <div class="flex items-center gap-2"><span class="font-extrabold text-white">${brl(p.amount_brl)}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>
-              </div>
-            `;
-          }).join('')}
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] text-slate-400">Período: <strong class="text-slate-200">${esc(m.range.label)}</strong></span>
+          <button type="button" onclick="refreshAllFinance()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700">↻</button>
         </div>
-      ` : '<div class="p-6 text-center text-xs text-slate-400">Nenhum pagamento encontrado no período selecionado.</div>'}
-    </div>
-  `;
-  renderOverviewCharts(m);
-}
+      </div>
 
-function renderClientsTab() {
-  const box = document.getElementById('finance-content');
-  const f = finState.clientFilters;
-  const filtered = finState.clients.filter((c) => {
-    const q = f.search.trim().toLowerCase();
-    if (q && !String(c.full_name || '').toLowerCase().includes(q) && !String(c.email || '').toLowerCase().includes(q)) return false;
-    if (f.plan !== 'all' && String(c.plan_id || '').toLowerCase() !== f.plan) return false;
-    if (f.status !== 'all' && String(c.status || '').toLowerCase() !== f.status) return false;
-    return true;
-  });
-  box.innerHTML = `
-    <div class="rounded-2xl border border-white/10 bg-slate-900 p-4 flex flex-wrap gap-2 text-xs">
-      <input type="text" value="${esc(f.search)}" oninput="finState.clientFilters.search=this.value; renderClientsTab();" placeholder="Buscar por nome ou e-mail..." class="flex-1 min-w-[200px] rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" />
-      <select onchange="finState.clientFilters.plan=this.value; renderClientsTab();" class="rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">
-        <option value="all" ${f.plan === 'all' ? 'selected' : ''}>Todos os planos</option>
-        <option value="start" ${f.plan === 'start' ? 'selected' : ''}>Start</option>
-        <option value="plus" ${f.plan === 'plus' ? 'selected' : ''}>Plus</option>
-        <option value="black" ${f.plan === 'black' ? 'selected' : ''}>Black</option>
-      </select>
-      <select onchange="finState.clientFilters.status=this.value; renderClientsTab();" class="rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">
-        <option value="all" ${f.status === 'all' ? 'selected' : ''}>Todos os status</option>
-        <option value="active" ${f.status === 'active' ? 'selected' : ''}>Ativo</option>
-        <option value="trialing" ${f.status === 'trialing' ? 'selected' : ''}>Teste</option>
-        <option value="past_due" ${f.status === 'past_due' ? 'selected' : ''}>Vencido</option>
-        <option value="canceled" ${f.status === 'canceled' ? 'selected' : ''}>Cancelado</option>
-      </select>
-    </div>
-    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      <div class="divide-y divide-white/5 text-xs">
-        ${filtered.length ? filtered.map((c) => `
-          <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/40">
-            <div>
-              <p class="font-bold text-white">${esc(c.full_name || 'Sem nome')} <span class="text-[10px] text-slate-400">${esc(c.email || '')}</span></p>
-              <p class="text-[10px] text-slate-400">Plano: <strong class="text-violet-300 uppercase">${esc(c.plan_id || '—')}</strong> · Ciclo: ${esc(c.billing_cycle || '—')}</p>
-            </div>
-            <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(c.status)}">${esc(c.status || '—')}</span>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido hoje</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revToday)}</p></div>
+        <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido no mês</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revMonth)}</p></div>
+        <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4"><p class="text-[11px] text-violet-300">Faturamento recebido no ano</p><p class="mt-1 text-2xl font-extrabold text-violet-300">${brl(m.revYear)}</p></div>
+        <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-4"><p class="text-[11px] text-amber-300">Pagamentos pendentes</p><p class="mt-1 text-2xl font-extrabold text-amber-300">${m.pendingCount}</p><p class="mt-1 text-[10px] text-amber-200/80">Valor em aberto: <strong>${brl(m.pendingTotal)}</strong></p></div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Total de clientes</p><p class="mt-1 text-xl font-extrabold text-white">${m.totalClients}</p></div>
+        <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Em período de teste</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${m.trialing}</p></div>
+        <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Assinaturas ativas</p><p class="mt-1 text-xl font-extrabold text-emerald-300">${m.active}</p></div>
+        <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Vencidas / Suspensas</p><p class="mt-1 text-xl font-extrabold text-amber-300">${m.pastDue}</p></div>
+        <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Canceladas</p><p class="mt-1 text-xl font-extrabold text-rose-300">${m.canceled}</p></div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        ${activeByPlanList.map((p) => `
+          <div class="rounded-2xl border border-white/10 bg-slate-900 p-4 flex items-center justify-between">
+            <div><p class="text-[11px] uppercase font-bold text-violet-300">Plano ${p.label}</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${brl(p.rev)}</p><p class="text-[10px] text-slate-400">${p.cnt} aprovados no período</p></div>
+            <span class="rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-200">${p.count} ativos</span>
           </div>
-        `).join('') : '<div class="p-6 text-center text-slate-400">Nenhum cliente encontrado.</div>'}
+        `).join('')}
       </div>
-    </div>
-  `;
-}
 
-function renderSubscriptionsTab() {
-  const box = document.getElementById('finance-content');
-  const rows = finState.clients.filter((c) => finState.subFilters.plan === 'all' || String(c.plan_id || '').toLowerCase() === finState.subFilters.plan);
-  box.innerHTML = `
-    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      <div class="border-b border-white/10 px-4 py-3 text-xs font-extrabold text-white">Assinaturas (${rows.length})</div>
-      <div class="divide-y divide-white/5 text-xs">
-        ${rows.length ? rows.map((c) => `
-          <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-            <div><p class="font-bold text-white">${esc(c.full_name || c.email || c.user_id)}</p><p class="text-[10px] text-slate-400">Plano ${esc(c.plan_id || '—')} · Vencimento: ${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</p></div>
-            <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(c.status)}">${esc(c.status || '—')}</span>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div class="rounded-3xl border border-white/10 bg-slate-900 p-5 lg:col-span-2"><h2 class="text-sm font-extrabold text-white">Faturamento Mensal (${new Date().getFullYear()})</h2><div class="mt-3 h-56"><canvas id="chart-monthly-revenue"></canvas></div></div>
+        <div class="rounded-3xl border border-white/10 bg-slate-900 p-5"><h2 class="text-sm font-extrabold text-white">Distribuição dos Planos</h2><div class="mt-3 h-56"><canvas id="chart-plans-dist"></canvas></div></div>
+      </div>
+
+      ${(m.problemPayments.length || m.expiringSoon.length) ? `
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div class="rounded-3xl border border-rose-500/30 bg-rose-500/10 p-4 space-y-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-300">⚠️ Alertas Administrativos (${m.problemPayments.length})</h3>
+            ${m.problemPayments.length ? m.problemPayments.slice(0, 5).map((p) => `
+              <button type="button" onclick="switchFinanceTab('payments'); openPaymentDrawer('${esc(p.id)}');" class="w-full text-left rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs hover:bg-slate-900 flex justify-between items-center">
+                <span><strong class="text-white">${esc(getPaymentClientInfo(p).name)}</strong> · ${brl(p.amount_brl)}</span>
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span>
+              </button>
+            `).join('') : '<p class="text-[11px] text-slate-400">Sem falhas ou problemas de ativação no período.</p>'}
           </div>
-        `).join('') : '<div class="p-6 text-center text-slate-400">Nenhuma assinatura encontrada.</div>'}
-      </div>
-    </div>
-  `;
-}
+          <div class="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">⏳ Próximos Vencimentos (${m.expiringSoon.length})</h3>
+            ${m.expiringSoon.length ? m.expiringSoon.slice(0, 5).map((c) => `
+              <button type="button" onclick="switchFinanceTab('clients'); openClientDrawer('${esc(c.workspace_id)}');" class="w-full text-left rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs hover:bg-slate-900 flex justify-between items-center">
+                <span><strong class="text-white">${esc(c.admin_name || c.admin_email)}</strong> · <span class="uppercase text-violet-300">${esc(c.plan_id)}</span></span>
+                <span class="text-[11px] text-amber-200">${new Date(c.current_period_end).toLocaleDateString('pt-BR')}</span>
+              </button>
+            `).join('') : '<p class="text-[11px] text-slate-400">Nenhum vencimento próximo.</p>'}
+          </div>
+        </div>
+      ` : ''}
 
-function openPaymentDrawer(id) {
-  const p = finState.payments.find((x) => String(x.id) === String(id));
-  if (!p) return;
-  const drawer = document.getElementById('payment-detail-drawer');
-  const body = document.getElementById('payment-drawer-body');
-  const info = getPaymentClientInfo(p);
-  body.innerHTML = `
-    <div class="flex items-center justify-between border-b border-white/10 pb-3">
-      <h3 class="text-sm font-extrabold text-white">Detalhes do Pagamento</h3>
-      <button type="button" onclick="document.getElementById('payment-detail-drawer').classList.add('hidden')" class="rounded-lg bg-slate-800 px-3 py-1 text-xs font-bold text-white">✕</button>
-    </div>
-    <div class="space-y-2 text-xs">
-      <p><span class="text-slate-400">Cliente:</span> <strong>${esc(info.name)}</strong></p>
-      <p><span class="text-slate-400">Plano:</span> <strong class="uppercase text-violet-300">${esc(p.plan_id || '—')}</strong></p>
-      <p><span class="text-slate-400">Valor:</span> <strong class="text-emerald-300">${brl(p.amount_brl)}</strong></p>
-      <p><span class="text-slate-400">Status:</span> ${esc(getPaymentStatusLabel(p.status))}</p>
-      <p><span class="text-slate-400">Método:</span> ${esc(getPaymentMethodLabel(p.payment_method))}</p>
-      <p><span class="text-slate-400">ID MP:</span> <code class="text-slate-300">${esc(p.mp_payment_id || '—')}</code></p>
-    </div>
-  `;
-  drawer.classList.remove('hidden');
-}
-
-function renderPaymentsTab() {
-  const box = document.getElementById('finance-content');
-  box.innerHTML = `
-    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      <div class="border-b border-white/10 px-4 py-3 text-xs font-extrabold text-white">Pagamentos (${finState.payments.length})</div>
-      <div class="divide-y divide-white/5 text-xs">
-        ${finState.payments.length ? finState.payments.map((p) => {
-          const info = getPaymentClientInfo(p);
-          return `
-            <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/40 cursor-pointer" onclick="openPaymentDrawer('${esc(p.id)}')">
-              <div><p class="font-bold text-white">${esc(info.name)} <span class="text-[10px] uppercase text-violet-300">(${esc(p.plan_id || '—')})</span></p><p class="text-[10px] text-slate-400">${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : '—'} · ${esc(getPaymentMethodLabel(p.payment_method))}</p></div>
-              <div class="flex items-center gap-2"><span class="font-extrabold text-white">${brl(p.amount_brl)}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>
-            </div>
-          `;
-        }).join('') : '<div class="p-6 text-center text-slate-400">Nenhum pagamento encontrado.</div>'}
+      <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
+        <div class="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
+          <h3 class="font-extrabold text-white">Últimos Pagamentos (${m.recentPayments.length})</h3>
+          <button type="button" onclick="switchFinanceTab('payments')" class="text-[11px] font-bold text-violet-300 hover:underline">Ver todos →</button>
+        </div>
+        ${m.recentPayments.length ? `
+          <div class="divide-y divide-white/5 text-xs">
+            ${m.recentPayments.map((p) => {
+              const info = getPaymentClientInfo(p);
+              return `
+                <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/40 cursor-pointer" onclick="switchFinanceTab('payments'); openPaymentDrawer('${esc(p.id)}');">
+                  <div><p class="font-bold text-white">${esc(info.name)} <span class="text-[10px] uppercase text-violet-300">(${esc(p.plan_id || '—')})</span></p><p class="text-[10px] text-slate-400">${new Date(p.created_at).toLocaleString('pt-BR')} · ${esc(getPaymentMethodLabel(p.payment_method))}</p></div>
+                  <div class="flex items-center gap-2"><span class="font-extrabold text-white">${brl(p.amount_brl)}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '<div class="p-6 text-center text-xs text-slate-400">Nenhum pagamento encontrado no período selecionado.</div>'}
       </div>
-    </div>
-  `;
-}
+    `;
+    renderOverviewCharts(m);
+    return;
+  }
 
-function renderPlansTab() {
-  const box = document.getElementById('finance-content');
-  box.innerHTML = `
-    <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="text-sm font-extrabold text-white">Gerenciar Planos</h2>
-        <p class="text-[11px] text-slate-400">Alterações salvas em <code class="text-violet-300">public.saas_plans</code> via RPC com auditoria.</p>
+  if (finState.tab === 'payments') {
+    if (typeof renderPaymentsTab === 'function') { renderPaymentsTab(); return; }
+  }
+
+  if (finState.tab === 'plans') {
+    box.innerHTML = `
+      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-extrabold text-white">Gerenciar Planos (Etapa 5)</h2>
+          <p class="text-[11px] text-slate-400">Alterações salvas diretamente em <code class="text-violet-300">public.saas_plans</code> via RPC segura, com auditoria de valores anteriores e novos. Apenas um plano pode ficar em destaque por vez.</p>
+        </div>
+        <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-500/20">Exclusão protegida</span>
       </div>
-      <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-500/20">Exclusão protegida</span>
-    </div>
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-      ${finState.plans.map((pl) => {
-        const k = domId(pl.id);
-        return `
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        ${finState.plans.map((pl) => `
           <div class="rounded-2xl border ${pl.is_featured ? 'border-amber-400/50 ring-1 ring-amber-400/20' : 'border-white/10'} bg-slate-900 p-4 space-y-2.5 text-xs">
             <div class="flex items-center justify-between gap-2">
               <h3 class="text-sm font-extrabold text-violet-300">${esc(pl.name)} <span class="text-[11px] font-mono text-slate-400">(${esc(pl.id)})</span></h3>
               ${pl.is_featured ? '<span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">★ Destaque</span>' : ''}
             </div>
             <div class="grid grid-cols-3 gap-2">
-              <label class="col-span-2 block text-slate-400">Nome<input id="plan-name-${k}" type="text" value="${esc(pl.name)}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-              <label class="block text-slate-400">Ordem<input id="plan-order-${k}" type="number" min="0" value="${pl.sort_order ?? 0}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="col-span-2 block text-slate-400">Nome<input id="plan-name-${pl.id}" type="text" value="${esc(pl.name)}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Ordem<input id="plan-order-${pl.id}" type="number" min="0" value="${pl.sort_order ?? 0}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
             </div>
-            <label class="block text-slate-400">Descrição<textarea id="plan-desc-${k}" rows="2" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc(pl.description || '')}</textarea></label>
+            <label class="block text-slate-400">Descrição<textarea id="plan-desc-${pl.id}" rows="2" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc(pl.description || '')}</textarea></label>
             <div class="grid grid-cols-2 gap-2">
-              <label class="block text-slate-400">Mensal (R$)<input id="plan-m-${k}" type="number" step="0.01" min="0" value="${pl.price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-              <label class="block text-slate-400">Anual (R$)<input id="plan-y-${k}" type="number" step="0.01" min="0" value="${pl.yearly_price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Mensal (R$)<input id="plan-m-${pl.id}" type="number" step="0.01" min="0" value="${pl.price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Anual (R$)<input id="plan-y-${pl.id}" type="number" step="0.01" min="0" value="${pl.yearly_price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <label class="block text-slate-400">Convidados (vazio = ilim.)<input id="plan-p-${k}" type="number" min="0" value="${pl.max_people ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-              <label class="block text-slate-400">Lançam. (vazio = ilim.)<input id="plan-t-${k}" type="number" min="0" value="${pl.max_transactions ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Convidados (vazio = ilim.)<input id="plan-p-${pl.id}" type="number" min="0" value="${pl.max_people ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+              <label class="block text-slate-400">Lançam. (vazio = ilim.)<input id="plan-t-${pl.id}" type="number" min="0" value="${pl.max_transactions ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
             </div>
-            <label class="block text-slate-400">Recursos (1 por linha)<textarea id="plan-f-${k}" rows="3" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('\n'))}</textarea></label>
+            <label class="block text-slate-400">Recursos (1 por linha)<textarea id="plan-f-${pl.id}" rows="3" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('\n'))}</textarea></label>
             <div class="flex flex-wrap items-center gap-4 pt-1">
-              <label class="flex items-center gap-1.5 text-slate-200"><input id="plan-active-${k}" type="checkbox" ${pl.is_active ? 'checked' : ''} /> Ativo</label>
-              <label class="flex items-center gap-1.5 text-amber-300"><input id="plan-featured-${k}" type="checkbox" ${pl.is_featured ? 'checked' : ''} /> Destaque</label>
+              <label class="flex items-center gap-1.5 text-slate-200"><input id="plan-active-${pl.id}" type="checkbox" ${pl.is_active ? 'checked' : ''} /> Ativo</label>
+              <label class="flex items-center gap-1.5 text-amber-300"><input id="plan-featured-${pl.id}" type="checkbox" ${pl.is_featured ? 'checked' : ''} /> Destaque / Recomendado</label>
             </div>
-            <input id="plan-reason-${k}" type="text" placeholder="Motivo da alteração (obrigatório)" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" />
-            <button type="button" onclick="savePlanConfig('${esc(pl.id)}')" class="w-full rounded-xl bg-violet-600 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano</button>
+            <input id="plan-reason-${pl.id}" type="text" placeholder="Motivo da alteração (obrigatório)" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" />
+            <button type="button" onclick="savePlanConfig('${pl.id}')" class="w-full rounded-xl bg-violet-600 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano</button>
           </div>
-        `;
-      }).join('')}
+        `).join('')}
+      </div>
+    `;
+    return;
+  }
+
+  box.innerHTML = `
+    <div class="space-y-2">
+      ${finState.auditLogs.map((a) => `<div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5 text-xs"><div class="flex justify-between"><strong class="text-violet-300">${esc(a.action)}</strong><span class="text-slate-400">${new Date(a.created_at).toLocaleString('pt-BR')}</span></div><p class="mt-1 text-white">Alvo: ${esc(a.target_type)} (${esc(a.target_id)}) · Motivo: <strong>${esc(a.reason)}</strong></p></div>`).join('') || '<p class="text-xs text-slate-400">Nenhum registro de auditoria ainda.</p>'}
     </div>
   `;
 }
 
 async function savePlanConfig(planId) {
-  const k = domId(planId);
-  const newName = (document.getElementById('plan-name-' + k)?.value || '').trim();
-  const newDesc = (document.getElementById('plan-desc-' + k)?.value || '').trim();
-  const sortOrderRaw = document.getElementById('plan-order-' + k)?.value.trim();
+  const newName = (document.getElementById('plan-name-' + planId)?.value || '').trim();
+  const newDesc = (document.getElementById('plan-desc-' + planId)?.value || '').trim();
+  const sortOrderRaw = document.getElementById('plan-order-' + planId)?.value.trim();
   const newSortOrder = sortOrderRaw === '' ? null : parseInt(sortOrderRaw, 10);
-  const priceM = parseFloat(document.getElementById('plan-m-' + k).value);
-  const priceY = parseFloat(document.getElementById('plan-y-' + k).value);
-  const rawPeople = document.getElementById('plan-p-' + k).value.trim();
+  const priceM = parseFloat(document.getElementById('plan-m-' + planId).value);
+  const priceY = parseFloat(document.getElementById('plan-y-' + planId).value);
+  const rawPeople = document.getElementById('plan-p-' + planId).value.trim();
   const maxPeople = rawPeople === '' ? null : parseInt(rawPeople, 10);
-  const rawTx = document.getElementById('plan-t-' + k).value.trim();
+  const rawTx = document.getElementById('plan-t-' + planId).value.trim();
   const maxTx = rawTx === '' ? null : parseInt(rawTx, 10);
-  const features = document.getElementById('plan-f-' + k).value.split('\n').map((s) => s.trim()).filter(Boolean);
-  const isActive = document.getElementById('plan-active-' + k).checked;
-  const isFeatured = document.getElementById('plan-featured-' + k).checked;
-  const reason = (document.getElementById('plan-reason-' + k).value || '').trim();
+  const features = document.getElementById('plan-f-' + planId).value.split('\n').map((s) => s.trim()).filter(Boolean);
+  const isActive = document.getElementById('plan-active-' + planId).checked;
+  const isFeatured = document.getElementById('plan-featured-' + planId).checked;
+  const reason = (document.getElementById('plan-reason-' + planId).value || '').trim();
 
   if (!reason) { alert('Informe o motivo da alteração.'); return; }
-  if (isNaN(priceM) || priceM < 0 || isNaN(priceY) || priceY < 0) { alert('Preços inválidos.'); return; }
+  if (isNaN(priceM) || priceM < 0) { alert('Preço mensal inválido.'); return; }
+  if (isNaN(priceY) || priceY < 0) { alert('Preço anual inválido.'); return; }
+  if (maxPeople !== null && (isNaN(maxPeople) || maxPeople < 0)) { alert('Limite de convidados inválido.'); return; }
+  if (maxTx !== null && (isNaN(maxTx) || maxTx < 0)) { alert('Limite de lançamentos inválido.'); return; }
 
   const { error } = await sb.rpc('saas_update_plan', {
     target_plan_id: planId,
@@ -736,54 +540,1639 @@ async function savePlanConfig(planId) {
     new_is_featured: isFeatured
   });
   if (error) { alert('Erro: ' + error.message); return; }
-  alert('Plano atualizado e registado na auditoria.');
+  alert('Plano atualizado e registrado na auditoria!');
   await refreshAllFinance();
 }
 
-function renderAuditTab() {
+window.addEventListener('DOMContentLoaded', async () => {
+  if (await verifyFinanceAccess()) {
+    await refreshAllFinance();
+  }
+});
+
+// ============================================================================
+// ETAPA 2: GERENCIAMENTO DE CLIENTES (Administradores da Plataforma)
+// ============================================================================
+
+finState.clientFilters = Object.assign({ search: '', plan: 'all', status: 'all', alert: 'all', sortBy: 'created_desc' }, finState.clientFilters || {});
+finState.clientGuests = finState.clientGuests || {};
+finState.clientNotes = finState.clientNotes || {};
+finState.selectedClientId = null;
+finState.pendingAdminAction = null;
+
+function getClientAlertFlags(c, now = new Date()) {
+  const flags = [];
+  const wid = c.workspace_id;
+  const clientPayments = finState.payments.filter((p) => p.workspace_id === wid);
+  if (c.current_period_end && c.status !== 'canceled') {
+    const diffDays = Math.ceil((new Date(c.current_period_end) - now) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0 || ['past_due', 'expired'].includes(c.status)) flags.push({ key: 'expired', label: 'Assinatura vencida', tone: 'rose' });
+    else if (diffDays <= 7) flags.push({ key: 'expiring', label: `Vence em ${diffDays}d`, tone: 'amber' });
+  }
+  if (c.status === 'trialing' && c.trial_ends_at) {
+    const tDays = Math.ceil((new Date(c.trial_ends_at) - now) / (1000 * 60 * 60 * 24));
+    if (tDays <= 3) flags.push({ key: 'trial_ending', label: tDays < 0 ? 'Teste encerrado' : `Teste em ${tDays}d`, tone: 'indigo' });
+  }
+  if (clientPayments.some(isPendingPayment)) flags.push({ key: 'pending_pay', label: 'Pagamento pendente', tone: 'amber' });
+  if (clientPayments.some((p) => ['rejected', 'charged_back'].includes(String(p.status || '').toLowerCase()))) flags.push({ key: 'rejected_pay', label: 'Pagamento recusado', tone: 'rose' });
+  if (clientPayments.some((p) => p.processing_error || (String(p.status || '').toLowerCase() === 'approved' && p.activation_applied === false))) flags.push({ key: 'activation_issue', label: 'Problema de ativação', tone: 'rose' });
+  return flags;
+}
+
+function getClientPlanLimit(planId) {
+  const pl = finState.plans.find((p) => String(p.id).toLowerCase() === String(planId || '').toLowerCase());
+  if (pl && pl.max_people != null) return Number(pl.max_people);
+  const pid = String(planId || '').toLowerCase();
+  if (pid === 'black') return null;
+  if (pid === 'plus') return 5;
+  return 2;
+}
+
+function getClientContractedValue(c) {
+  const pl = finState.plans.find((p) => String(p.id).toLowerCase() === String(c.plan_id || '').toLowerCase());
+  const isYearly = String(c.billing_cycle || '').toLowerCase() === 'yearly';
+  if (pl) return isYearly ? Number(pl.yearly_price_brl || 0) : Number(pl.price_brl || 0);
+  return null;
+}
+
+async function loadClientAuxData(workspaceId) {
+  if (!finState.clientGuests[workspaceId]) {
+    try {
+      const { data, error } = await sb.from('workspace_invites').select('id, email, status, created_at').eq('workspace_id', workspaceId).limit(50);
+      finState.clientGuests[workspaceId] = (!error && Array.isArray(data)) ? data : [];
+    } catch (_) { finState.clientGuests[workspaceId] = []; }
+  }
+  const notesFromAudit = finState.auditLogs
+    .filter((a) => a.target_id === workspaceId && (a.action === 'client_note' || String(a.action || '').includes('note')))
+    .map((a) => ({ id: a.id, note: a.reason || a.details || '', actor: a.actor_email || a.actor_id || 'Admin', created_at: a.created_at }));
+  const localNotes = finState.clientNotes[workspaceId] || [];
+  const seen = new Set();
+  finState.clientNotes[workspaceId] = [...localNotes, ...notesFromAudit].filter((n) => {
+    const k = `${n.created_at}|${n.note}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+function getFilteredClients() {
+  const f = finState.clientFilters;
+  const q = (f.search || '').trim().toLowerCase();
+  const now = new Date();
+  const filtered = finState.clients.filter((c) => {
+    if (q && !String(c.admin_name || '').toLowerCase().includes(q) && !String(c.admin_email || '').toLowerCase().includes(q) && !String(c.workspace_id || '').toLowerCase().includes(q)) return false;
+    if (f.plan !== 'all' && String(c.plan_id || '').toLowerCase() !== f.plan) return false;
+    const status = String(c.status || '').toLowerCase();
+    if (f.status !== 'all') {
+      if (f.status === 'expired_group' && !['past_due', 'suspended', 'expired'].includes(status)) return false;
+      if (f.status !== 'expired_group' && status !== f.status) return false;
+    }
+    if (f.alert !== 'all' && !getClientAlertFlags(c, now).some((fl) => fl.key === f.alert)) return false;
+    return true;
+  });
+  filtered.sort((a, b) => {
+    if (f.sortBy === 'created_asc') return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    if (f.sortBy === 'due_asc') return new Date(a.current_period_end || '9999-12-31') - new Date(b.current_period_end || '9999-12-31');
+    if (f.sortBy === 'due_desc') return new Date(b.current_period_end || 0) - new Date(a.current_period_end || 0);
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  });
+  return filtered;
+}
+
+function renderClientsTab() {
   const box = document.getElementById('finance-content');
+  if (!box) return;
+  const now = new Date();
+  const f = finState.clientFilters;
+  const all = finState.clients;
+  const filtered = getFilteredClients();
+
   box.innerHTML = `
-    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      <div class="border-b border-white/10 px-4 py-3 text-xs font-extrabold text-white">Histórico e Auditoria (${finState.auditLogs.length})</div>
-      <div class="divide-y divide-white/5 text-xs">
-        ${finState.auditLogs.length ? finState.auditLogs.map((a) => `
-          <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-            <div><p class="font-bold text-white">${esc(a.action || 'ação')}</p><p class="text-[10px] text-slate-400">${esc(a.actor_email || a.actor_id || 'sistema')} · ${a.created_at ? new Date(a.created_at).toLocaleString('pt-BR') : '—'}</p></div>
-            <span class="rounded-full bg-slate-800 px-2.5 py-0.5 text-[10px] text-slate-200">${esc(a.target_type || 'log')}</span>
-          </div>
-        `).join('') : '<div class="p-6 text-center text-slate-400">Nenhum registo de auditoria encontrado.</div>'}
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Admins cadastrados</p><p class="mt-1 text-xl font-extrabold text-white">${all.length}</p></div>
+      <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Teste gratuito</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${all.filter((c) => c.status === 'trialing').length}</p></div>
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Ativos</p><p class="mt-1 text-xl font-extrabold text-emerald-300">${all.filter((c) => c.status === 'active').length}</p></div>
+      <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Vencidos / Susp.</p><p class="mt-1 text-xl font-extrabold text-amber-300">${all.filter((c) => ['past_due', 'suspended', 'expired'].includes(c.status)).length}</p></div>
+      <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Cancelados</p><p class="mt-1 text-xl font-extrabold text-rose-300">${all.filter((c) => c.status === 'canceled').length}</p></div>
+      <div class="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3.5"><p class="text-[11px] text-rose-200">Com alertas</p><p class="mt-1 text-xl font-extrabold text-rose-200">${all.filter((c) => getClientAlertFlags(c, now).length > 0).length}</p></div>
+    </div>
+
+    <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
+      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-5">
+        <input type="text" value="${esc(f.search)}" oninput="finState.clientFilters.search=this.value; renderClientsTab();" placeholder="Buscar por nome, e-mail ou ID..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
+        <select onchange="finState.clientFilters.plan=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.plan==='all'?'selected':''}>Todos os planos</option>
+          <option value="start" ${f.plan==='start'?'selected':''}>Start</option>
+          <option value="plus" ${f.plan==='plus'?'selected':''}>Plus</option>
+          <option value="black" ${f.plan==='black'?'selected':''}>Black</option>
+        </select>
+        <select onchange="finState.clientFilters.status=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.status==='all'?'selected':''}>Todos os status</option>
+          <option value="active" ${f.status==='active'?'selected':''}>Ativos</option>
+          <option value="trialing" ${f.status==='trialing'?'selected':''}>Teste gratuito</option>
+          <option value="expired_group" ${f.status==='expired_group'?'selected':''}>Vencidos / Suspensos</option>
+          <option value="canceled" ${f.status==='canceled'?'selected':''}>Cancelados</option>
+        </select>
+        <select onchange="finState.clientFilters.sortBy=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="created_desc" ${f.sortBy==='created_desc'?'selected':''}>Cadastro (mais recentes)</option>
+          <option value="created_asc" ${f.sortBy==='created_asc'?'selected':''}>Cadastro (mais antigos)</option>
+          <option value="due_asc" ${f.sortBy==='due_asc'?'selected':''}>Vencimento (mais próximos)</option>
+          <option value="due_desc" ${f.sortBy==='due_desc'?'selected':''}>Vencimento (mais distantes)</option>
+        </select>
       </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex flex-wrap gap-1.5">
+          ${[
+            { id: 'all', label: 'Todos alertas' }, { id: 'expired', label: 'Vencidos' }, { id: 'expiring', label: 'Vencendo (7d)' },
+            { id: 'pending_pay', label: 'Pag. pendente' }, { id: 'rejected_pay', label: 'Recusado' }, { id: 'activation_issue', label: 'Falha ativação' }
+          ].map((al) => `<button type="button" onclick="finState.clientFilters.alert='${al.id}'; renderClientsTab();" class="rounded-xl px-2.5 py-1 font-bold ${f.alert===al.id?'bg-rose-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${al.label}</button>`).join('')}
+        </div>
+        <span class="text-slate-400">Convidados não são contabilizados como clientes pagantes</span>
+      </div>
+    </div>
+
+    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
+      ${filtered.length ? `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-950/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Administrador / ID</th>
+                <th class="px-4 py-3">Cadastro</th>
+                <th class="px-4 py-3">Plano / Modalidade</th>
+                <th class="px-4 py-3">Valor</th>
+                <th class="px-4 py-3">Início / Vencimento</th>
+                <th class="px-4 py-3">Status / Alertas</th>
+                <th class="px-4 py-3 text-right">Ficha</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">
+              ${filtered.map((c) => {
+                const val = getClientContractedValue(c);
+                const cycle = String(c.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal';
+                const flags = getClientAlertFlags(c, now);
+                return `
+                  <tr class="hover:bg-slate-800/50 transition cursor-pointer" onclick="openClientDrawer('${esc(c.workspace_id)}')">
+                    <td class="px-4 py-3"><p class="font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</p><p class="text-[11px] text-slate-400">${esc(c.admin_email || '—')}</p><p class="text-[10px] font-mono text-slate-500">${esc(c.workspace_id)}</p></td>
+                    <td class="px-4 py-3 text-[11px] text-slate-300">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</td>
+                    <td class="px-4 py-3"><span class="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-bold uppercase text-violet-300">${esc(c.plan_id || '—')}</span><p class="mt-1 text-[11px] text-slate-400">${cycle}</p></td>
+                    <td class="px-4 py-3 font-bold text-emerald-300">${val !== null ? brl(val) : '—'}</td>
+                    <td class="px-4 py-3 text-[11px] text-slate-300"><p>Início: ${c.current_period_start ? new Date(c.current_period_start).toLocaleDateString('pt-BR') : '—'}</p><p class="text-slate-400">Venc.: ${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</p></td>
+                    <td class="px-4 py-3"><span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(c.status)}">${esc(c.status || '—')}</span>${flags.length ? `<div class="mt-1 flex flex-wrap gap-1">${flags.map((fl) => `<span class="rounded-full bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-200">${esc(fl.label)}</span>`).join('')}</div>` : ''}</td>
+                    <td class="px-4 py-3 text-right"><button type="button" onclick="event.stopPropagation(); openClientDrawer('${esc(c.workspace_id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1.5 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Abrir</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '<div class="p-8 text-center text-xs text-slate-400">Nenhum cliente encontrado com os filtros atuais.</div>'}
     </div>
   `;
 }
 
-function renderFinanceTab() {
-  if (finState.tab === 'clients') return renderClientsTab();
-  if (finState.tab === 'subscriptions') return renderSubscriptionsTab();
-  if (finState.tab === 'payments') return renderPaymentsTab();
-  if (finState.tab === 'plans') return renderPlansTab();
-  if (finState.tab === 'audit') return renderAuditTab();
-  return renderOverviewTab();
+async function openClientDrawer(workspaceId) {
+  finState.selectedClientId = workspaceId;
+  await loadClientAuxData(workspaceId);
+  renderClientDrawer();
+}
+function closeClientDrawer() {
+  finState.selectedClientId = null;
+  document.getElementById('client-detail-drawer')?.classList.add('hidden');
+}
+function renderClientDrawer() {
+  const drawer = document.getElementById('client-detail-drawer');
+  const body = document.getElementById('client-drawer-body');
+  const c = finState.clients.find((x) => x.workspace_id === finState.selectedClientId);
+  if (!drawer || !body || !c) return;
+
+  const wid = c.workspace_id;
+  const guests = finState.clientGuests[wid] || [];
+  const notes = finState.clientNotes[wid] || [];
+  const clientPayments = finState.payments.filter((p) => p.workspace_id === wid);
+  const clientAudit = finState.auditLogs.filter((a) => a.target_id === wid);
+  const limitPeople = getClientPlanLimit(c.plan_id);
+  const contractedVal = getClientContractedValue(c);
+  const cycleVal = String(c.billing_cycle || 'monthly').toLowerCase();
+  const dueDateStr = c.current_period_end ? new Date(c.current_period_end).toISOString().slice(0, 10) : '';
+
+  drawer.classList.remove('hidden');
+  body.innerHTML = `
+    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div><span class="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-violet-300">Ficha do Cliente</span><h2 class="mt-1 text-lg font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</h2><p class="text-xs text-slate-400">${esc(c.admin_email || '—')} · ID: <span class="font-mono text-slate-300">${esc(wid)}</span></p></div>
+      <button type="button" onclick="closeClientDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Dados Cadastrais e Assinatura</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <div><span class="text-slate-500">Cadastro:</span> <span class="text-slate-200">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</span></div>
+        <div><span class="text-slate-500">Plano:</span> <strong class="uppercase text-violet-300">${esc(c.plan_id || '—')}</strong></div>
+        <div><span class="text-slate-500">Modalidade:</span> <span class="text-slate-200">${cycleVal === 'yearly' ? 'Anual' : 'Mensal'}</span></div>
+        <div><span class="text-slate-500">Valor:</span> <strong class="text-emerald-300">${contractedVal !== null ? brl(contractedVal) : '—'}</strong></div>
+        <div><span class="text-slate-500">Status:</span> <strong class="text-white">${esc(c.status || '—')}</strong></div>
+        <div><span class="text-slate-500">Vencimento:</span> <span class="text-slate-200">${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</span></div>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Convidados Vinculados (${guests.length}${limitPeople != null ? ' / ' + limitPeople : ' / ilimitado'})</h3>
+      ${guests.length ? guests.map((g) => `<div class="rounded-xl bg-slate-900 px-3 py-2 flex justify-between"><span>${esc(g.email || 'Convidado')}</span><span class="text-slate-400">${esc(g.status || 'ativo')}</span></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum convidado vinculado ou consulta restrita por RLS.</p>'}
+    </div>
+
+    <div class="rounded-2xl border border-violet-500/30 bg-slate-950 p-4 space-y-3 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-violet-300">Ações Administrativas do Cliente</h3>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label class="text-slate-400">Plano<select id="cli-drawer-plan" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="start" ${c.plan_id==='start'?'selected':''}>Start</option><option value="plus" ${c.plan_id==='plus'?'selected':''}>Plus</option><option value="black" ${c.plan_id==='black'?'selected':''}>Black</option></select></label>
+        <label class="text-slate-400">Modalidade<select id="cli-drawer-cycle" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="monthly" ${cycleVal==='monthly'?'selected':''}>Mensal</option><option value="yearly" ${cycleVal==='yearly'?'selected':''}>Anual</option></select></label>
+        <label class="text-slate-400">Prorrogar (+dias)<input id="cli-drawer-days" type="number" min="0" placeholder="Ex: 7" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
+        <label class="text-slate-400">Corrigir vencimento<input id="cli-drawer-due-date" type="date" value="${dueDateStr}" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
+      </div>
+      <input id="cli-drawer-reason" type="text" placeholder="Motivo / justificativa (obrigatório)" class="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'update')" class="rounded-xl bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano / Prorrogar</button>
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'suspend')" class="rounded-xl bg-amber-600/20 px-3 py-2 font-bold text-amber-200 ring-1 ring-amber-500/40 hover:bg-amber-600 hover:text-white">Suspender</button>
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'reactivate')" class="rounded-xl bg-emerald-600/20 px-3 py-2 font-bold text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-600 hover:text-white">Reativar</button>
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'cancel')" class="rounded-xl bg-rose-600/20 px-3 py-2 font-bold text-rose-200 ring-1 ring-rose-500/40 hover:bg-rose-600 hover:text-white">Cancelar</button>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2.5 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Observações Administrativas</h3>
+      <div class="flex gap-2">
+        <input id="cli-drawer-note-input" type="text" placeholder="Adicionar observação interna..." class="flex-1 rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
+        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'note')" class="rounded-xl bg-slate-800 px-3.5 py-2 font-bold text-white hover:bg-slate-700">Salvar</button>
+      </div>
+      <div class="space-y-1.5">${notes.length ? notes.map((n) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="text-slate-200">${esc(n.note)}</p><p class="text-[10px] text-slate-500">Por ${esc(n.actor)} · ${n.created_at ? new Date(n.created_at).toLocaleString('pt-BR') : 'agora'}</p></div>`).join('') : '<p class="text-[11px] text-slate-500">Sem observações registradas.</p>'}</div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Histórico de Pagamentos (${clientPayments.length}) e Auditoria (${clientAudit.length})</h3>
+      ${clientPayments.slice(0, 5).map((p) => `<div class="rounded-xl bg-slate-900 p-2.5 flex justify-between"><span>${brl(p.amount_brl)} · ${esc(p.payment_method || 'pix')}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>`).join('')}
+      ${clientAudit.slice(0, 5).map((a) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="font-bold text-violet-300">${esc(a.action)}</p><p class="text-slate-300">${esc(a.reason || '')}</p><p class="text-[10px] text-slate-500">${new Date(a.created_at).toLocaleString('pt-BR')}</p></div>`).join('')}
+      ${(!clientPayments.length && !clientAudit.length) ? '<p class="text-[11px] text-slate-500">Sem histórico registrado para este cliente.</p>' : ''}
+    </div>
+  `;
 }
 
-let financeBooted = false;
-async function bootFinancePanel() {
-  if (financeBooted) return;
-  if (await verifyFinanceAccess()) {
-    financeBooted = true;
+function prepareClientAction(workspaceId, actionType) {
+  const c = finState.clients.find((x) => x.workspace_id === workspaceId);
+  if (!c) return;
+  const newPlan = document.getElementById('cli-drawer-plan')?.value || c.plan_id;
+  const newCycle = document.getElementById('cli-drawer-cycle')?.value || (c.billing_cycle || 'monthly');
+  let extendDays = parseInt(document.getElementById('cli-drawer-days')?.value || '0', 10) || 0;
+  const dueDateInput = (document.getElementById('cli-drawer-due-date')?.value || '').trim();
+  const reason = actionType === 'note'
+    ? (document.getElementById('cli-drawer-note-input')?.value || '').trim()
+    : (document.getElementById('cli-drawer-reason')?.value || '').trim();
+  if (!reason) { alert(actionType === 'note' ? 'Digite uma observação antes de salvar.' : 'Informe o motivo/justificativa da alteração.'); return; }
+  if (actionType === 'update' && dueDateInput && extendDays === 0 && c.current_period_end) {
+    const diff = Math.round((new Date(dueDateInput + 'T23:59:59') - new Date(c.current_period_end)) / (1000 * 60 * 60 * 24));
+    if (diff !== 0) extendDays = diff;
+  }
+  let nextStatus = c.status, actionLabel = 'Atualizar assinatura do cliente';
+  if (actionType === 'suspend') { nextStatus = 'suspended'; actionLabel = 'Suspender assinatura do cliente'; }
+  if (actionType === 'reactivate') { nextStatus = 'active'; actionLabel = 'Reativar assinatura do cliente'; }
+  if (actionType === 'cancel') { nextStatus = 'canceled'; actionLabel = 'Cancelar assinatura do cliente'; }
+  if (actionType === 'note') { actionLabel = 'Registrar observação administrativa'; }
+
+  const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
+  finState.pendingAdminAction = { source: 'client_drawer', workspaceId, actionType, newPlan, nextStatus, cycle: newCycle, extendDays, reason };
+
+  const modal = document.getElementById('admin-confirm-modal');
+  const content = document.getElementById('admin-confirm-content');
+  if (!modal || !content) return;
+  content.innerHTML = `
+    <p><strong>Ação:</strong> ${esc(actionLabel)}</p>
+    <p><strong>Cliente:</strong> ${esc(c.admin_name)} (${esc(workspaceId)})</p>
+    <p><strong>Responsável:</strong> ${esc(actorLabel)}</p>
+    <p><strong>Data/Hora:</strong> ${esc(new Date().toLocaleString('pt-BR'))}</p>
+    <p><strong>Motivo:</strong> ${esc(reason)}</p>
+  `;
+  modal.classList.remove('hidden');
+}
+
+function closeConfirmModal() {
+  finState.pendingAdminAction = null;
+  document.getElementById('admin-confirm-modal')?.classList.add('hidden');
+}
+
+async function executeConfirmedAdminAction() {
+  const act = finState.pendingAdminAction;
+  if (!act) return;
+
+  if (act.actionType === 'note') {
+    const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
+    finState.clientNotes[act.workspaceId] = finState.clientNotes[act.workspaceId] || [];
+    finState.clientNotes[act.workspaceId].unshift({ id: 'local-' + Date.now(), note: act.reason, actor: actorLabel, created_at: new Date().toISOString() });
+    try { await sb.rpc('saas_log_client_note', { target_workspace_id: act.workspaceId, note: act.reason }); } catch (_) {}
+    closeConfirmModal();
+    if (act.source === 'sub_drawer') renderSubDrawer();
+    else renderClientDrawer();
+    return;
+  }
+
+  if (act.actionType === 'payment_note') {
+    const { error } = await sb.rpc('saas_log_payment_note', { target_payment_id: act.paymentId, note: act.reason });
+    if (error) { alert('Erro ao registrar observação no pagamento: ' + error.message); return; }
+    closeConfirmModal();
+    alert('Observação administrativa registrada na auditoria.');
     await refreshAllFinance();
+    if (finState.selectedPaymentId === act.paymentId) renderPaymentDrawer();
+    return;
   }
+
+  if (act.actionType === 'payment_sync') {
+    const { data, error } = await sb.functions.invoke('mercadopago-sync-payment', {
+      body: { payment_id: act.paymentId, mp_payment_id: act.mpPaymentId, reason: act.reason }
+    });
+    if (error) {
+      alert('Falha na sincronização com o Mercado Pago (verifique se a Edge Function está implantada e configurada): ' + error.message);
+      return;
+    }
+    closeConfirmModal();
+    alert(data?.message || 'Sincronização segura concluída com o Mercado Pago.');
+    await refreshAllFinance();
+    if (finState.selectedPaymentId === act.paymentId) renderPaymentDrawer();
+    return;
+  }
+
+  if (act.actionType === 'payment_refund') {
+    const { data, error } = await sb.functions.invoke('mercadopago-refund-payment', {
+      body: { payment_id: act.paymentId, mp_payment_id: act.mpPaymentId, reason: act.reason }
+    });
+    if (error) {
+      alert('Não foi possível solicitar o reembolso pela API do Mercado Pago: ' + error.message);
+      return;
+    }
+    closeConfirmModal();
+    alert(data?.message || 'Solicitação de reembolso processada e registrada na auditoria.');
+    await refreshAllFinance();
+    if (finState.selectedPaymentId === act.paymentId) renderPaymentDrawer();
+    return;
+  }
+
+  const { error } = await sb.rpc('saas_update_subscription', {
+    target_workspace_id: act.workspaceId, new_plan_id: act.newPlan, new_status: act.nextStatus,
+    new_cycle: act.cycle, extend_days: act.extendDays, reason: act.reason
+  });
+  if (error) { alert('Erro ao executar operação no backend: ' + error.message); return; }
+  closeConfirmModal();
+  alert('Alteração executada e registrada na auditoria.');
+  await refreshAllFinance();
+  if (act.source === 'sub_drawer') renderSubDrawer();
+  else renderClientDrawer();
 }
 
-sb.auth.onAuthStateChange((event, session) => {
-  if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED')) {
-    bootFinancePanel();
-  }
-});
+// ============================================================================
+// ETAPA 3: GERENCIAMENTO DE ASSINATURAS (Central Completa)
+// ============================================================================
 
-window.addEventListener('DOMContentLoaded', () => {
-  bootFinancePanel();
-});
+finState.subFilters = Object.assign({
+  search: '', plan: 'all', cycle: 'all', status: 'all', duePeriod: 'all', sortBy: 'due_asc'
+}, finState.subFilters || {});
+finState.selectedSubId = null;
+
+function getSubLatestPayment(workspaceId) {
+  const list = finState.payments.filter((p) => p.workspace_id === workspaceId).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  return list[0] || null;
+}
+
+function getSubAlertFlags(c, now = new Date()) {
+  const flags = [];
+  const wid = c.workspace_id;
+  const subPayments = finState.payments.filter((p) => p.workspace_id === wid);
+  if (c.current_period_end && c.status !== 'canceled') {
+    const diffDays = Math.ceil((new Date(c.current_period_end) - now) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0 || ['past_due', 'expired'].includes(c.status)) flags.push({ key: 'expired', label: 'Vencida' });
+    else if (diffDays <= 7) flags.push({ key: 'expiring', label: diffDays === 0 ? 'Vence hoje' : `Vence em ${diffDays}d` });
+  }
+  if (c.status === 'trialing' && c.trial_ends_at) {
+    const tDays = Math.ceil((new Date(c.trial_ends_at) - now) / (1000 * 60 * 60 * 24));
+    if (tDays < 0) flags.push({ key: 'trial_ended', label: 'Teste encerrado' });
+    else if (tDays <= 3) flags.push({ key: 'trial_ending', label: `Teste termina em ${tDays}d` });
+  }
+  if (subPayments.some(isPendingPayment)) flags.push({ key: 'pending_pay', label: 'Pagamento pendente' });
+  if (subPayments.some((p) => ['rejected', 'charged_back'].includes(String(p.status || '').toLowerCase()))) flags.push({ key: 'rejected_pay', label: 'Pagamento recusado' });
+  if (subPayments.some((p) => String(p.status || '').toLowerCase() === 'approved' && p.activation_applied === false)) flags.push({ key: 'activation_fail', label: 'Falha de ativação' });
+  if (subPayments.some((p) => Boolean(p.processing_error))) flags.push({ key: 'mp_sync_error', label: 'Erro sincronização MP' });
+  return flags;
+}
+
+function getTrialMeta(c, now = new Date()) {
+  const used = Boolean(c.trial_starts_at || c.trial_ends_at || c.status === 'trialing');
+  if (!used) return { used: false, status: 'not_used', label: 'Não utilizado', daysLeft: null };
+  if (c.trial_ends_at) {
+    const daysLeft = Math.ceil((new Date(c.trial_ends_at) - now) / (1000 * 60 * 60 * 24));
+    if (c.status === 'trialing' && daysLeft >= 0) return { used: true, status: 'active', label: `Em teste (${daysLeft}d restante${daysLeft === 1 ? '' : 's'})`, daysLeft };
+    return { used: true, status: 'ended', label: 'Teste encerrado (já utilizado)', daysLeft: Math.min(daysLeft, 0) };
+  }
+  return { used: true, status: c.status === 'trialing' ? 'active' : 'ended', label: c.status === 'trialing' ? 'Em teste' : 'Já utilizado', daysLeft: null };
+}
+
+function getFilteredSubscriptions() {
+  const f = finState.subFilters;
+  const q = (f.search || '').trim().toLowerCase();
+  const now = new Date();
+  const filtered = finState.clients.filter((c) => {
+    const subId = String(c.subscription_id || c.workspace_id || '').toLowerCase();
+    if (q && !String(c.admin_name || '').toLowerCase().includes(q) && !String(c.admin_email || '').toLowerCase().includes(q) && !String(c.workspace_id || '').toLowerCase().includes(q) && !subId.includes(q)) return false;
+    if (f.plan !== 'all' && String(c.plan_id || '').toLowerCase() !== f.plan) return false;
+    if (f.cycle !== 'all' && String(c.billing_cycle || 'monthly').toLowerCase() !== f.cycle) return false;
+    const st = String(c.status || '').toLowerCase();
+    if (f.status !== 'all') {
+      if (f.status === 'expired_group' && !['past_due', 'expired'].includes(st)) return false;
+      if (f.status !== 'expired_group' && st !== f.status) return false;
+    }
+    if (f.duePeriod !== 'all') {
+      if (!c.current_period_end) return false;
+      const diffDays = Math.ceil((new Date(c.current_period_end) - now) / (1000 * 60 * 60 * 24));
+      if (f.duePeriod === 'overdue' && diffDays >= 0) return false;
+      if (f.duePeriod === '7d' && (diffDays < 0 || diffDays > 7)) return false;
+      if (f.duePeriod === '15d' && (diffDays < 0 || diffDays > 15)) return false;
+      if (f.duePeriod === '30d' && (diffDays < 0 || diffDays > 30)) return false;
+    }
+    return true;
+  });
+  filtered.sort((a, b) => {
+    if (f.sortBy === 'start_desc') return new Date(b.current_period_start || b.created_at || 0) - new Date(a.current_period_start || a.created_at || 0);
+    if (f.sortBy === 'start_asc') return new Date(a.current_period_start || a.created_at || 0) - new Date(b.current_period_start || b.created_at || 0);
+    if (f.sortBy === 'due_desc') return new Date(b.current_period_end || 0) - new Date(a.current_period_end || 0);
+    return new Date(a.current_period_end || '9999-12-31') - new Date(b.current_period_end || '9999-12-31');
+  });
+  return filtered;
+}
+
+function renderSubscriptionsTab() {
+  const box = document.getElementById('finance-content');
+  if (!box) return;
+  const now = new Date();
+  const all = finState.clients;
+  const f = finState.subFilters;
+  const filtered = getFilteredSubscriptions();
+
+  const totalSubs = all.length;
+  const activeSubs = all.filter((c) => c.status === 'active').length;
+  const trialSubs = all.filter((c) => c.status === 'trialing').length;
+  const expiredSubs = all.filter((c) => ['past_due', 'expired'].includes(c.status) || (c.current_period_end && c.status !== 'canceled' && new Date(c.current_period_end) < now)).length;
+  const canceledSubs = all.filter((c) => c.status === 'canceled').length;
+  const suspendedSubs = all.filter((c) => c.status === 'suspended').length;
+  const expiringSoonSubs = all.filter((c) => {
+    if (!c.current_period_end || c.status === 'canceled') return false;
+    const d = Math.ceil((new Date(c.current_period_end) - now) / (1000 * 60 * 60 * 24));
+    return d >= 0 && d <= 7;
+  }).length;
+  const pendingConfirmPayments = finState.payments.filter(isPendingPayment).length;
+  const alertItems = all.map((c) => ({ c, flags: getSubAlertFlags(c, now) })).filter((x) => x.flags.length > 0);
+  const trialActiveList = all.filter((c) => getTrialMeta(c, now).status === 'active');
+  const trialEndedList = all.filter((c) => getTrialMeta(c, now).status === 'ended');
+
+  box.innerHTML = `
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Total de assinaturas</p><p class="mt-1 text-xl font-extrabold text-white">${totalSubs}</p></div>
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Ativas</p><p class="mt-1 text-xl font-extrabold text-emerald-300">${activeSubs}</p></div>
+      <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Teste gratuito</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${trialSubs}</p></div>
+      <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Vencidas</p><p class="mt-1 text-xl font-extrabold text-rose-300">${expiredSubs}</p></div>
+      <div class="rounded-2xl border border-slate-600/40 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-300">Canceladas</p><p class="mt-1 text-xl font-extrabold text-slate-200">${canceledSubs}</p></div>
+      <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Suspensas</p><p class="mt-1 text-xl font-extrabold text-amber-300">${suspendedSubs}</p></div>
+      <div class="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5"><p class="text-[11px] text-amber-200">Próx. vencimento (7d)</p><p class="mt-1 text-xl font-extrabold text-amber-200">${expiringSoonSubs}</p></div>
+      <div class="rounded-2xl border border-violet-500/40 bg-violet-500/10 p-3.5"><p class="text-[11px] text-violet-200">Pag. pendentes</p><p class="mt-1 text-xl font-extrabold text-violet-200">${pendingConfirmPayments}</p></div>
+    </div>
+
+    ${alertItems.length ? `
+      <div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 space-y-2">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-rose-300">⚠️ Alertas de Assinaturas e Sincronização (${alertItems.length})</h2>
+        <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+          ${alertItems.slice(0, 6).map(({ c, flags }) => `
+            <button type="button" onclick="openSubDrawer('${esc(c.workspace_id)}')" class="text-left rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 hover:bg-slate-900 transition">
+              <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-white">${esc(c.admin_name || c.admin_email || c.workspace_id)}</span><span class="text-[10px] uppercase text-violet-300">${esc(c.plan_id || '—')}</span></div>
+              <div class="mt-1 flex flex-wrap gap-1">${flags.map((fl) => `<span class="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-200">${esc(fl.label)}</span>`).join('')}</div>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="rounded-3xl border border-indigo-500/30 bg-slate-900 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div>
+        <h3 class="font-extrabold text-indigo-300">Controle de Teste Gratuito (7 dias)</h3>
+        <p class="text-[11px] text-slate-400">Reutilização bloqueada conforme regras do sistema. Em teste: <strong class="text-white">${trialActiveList.length}</strong> · Já utilizaram / encerrados: <strong class="text-white">${trialEndedList.length}</strong>.</p>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" onclick="finState.subFilters.status='trialing'; renderSubscriptionsTab();" class="rounded-xl bg-indigo-600/25 px-3 py-1.5 font-bold text-indigo-200 ring-1 ring-indigo-500/40 hover:bg-indigo-600 hover:text-white">Ver em teste</button>
+        <button type="button" onclick="finState.subFilters.status='all'; renderSubscriptionsTab();" class="rounded-xl bg-slate-800 px-3 py-1.5 font-bold text-slate-300 hover:bg-slate-700">Ver todos</button>
+      </div>
+    </div>
+
+    <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
+      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-6">
+        <input type="text" value="${esc(f.search)}" oninput="finState.subFilters.search=this.value; renderSubscriptionsTab();" placeholder="Buscar por nome, e-mail ou ID..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
+        <select onchange="finState.subFilters.plan=this.value; renderSubscriptionsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="all" ${f.plan==='all'?'selected':''}>Todos os planos</option><option value="start" ${f.plan==='start'?'selected':''}>Start</option><option value="plus" ${f.plan==='plus'?'selected':''}>Plus</option><option value="black" ${f.plan==='black'?'selected':''}>Black</option></select>
+        <select onchange="finState.subFilters.cycle=this.value; renderSubscriptionsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="all" ${f.cycle==='all'?'selected':''}>Mensal e Anual</option><option value="monthly" ${f.cycle==='monthly'?'selected':''}>Mensal</option><option value="yearly" ${f.cycle==='yearly'?'selected':''}>Anual</option></select>
+        <select onchange="finState.subFilters.duePeriod=this.value; renderSubscriptionsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="all" ${f.duePeriod==='all'?'selected':''}>Qualquer vencimento</option><option value="overdue" ${f.duePeriod==='overdue'?'selected':''}>Já vencidas</option><option value="7d" ${f.duePeriod==='7d'?'selected':''}>Próx. 7 dias</option><option value="15d" ${f.duePeriod==='15d'?'selected':''}>Próx. 15 dias</option><option value="30d" ${f.duePeriod==='30d'?'selected':''}>Próx. 30 dias</option></select>
+        <select onchange="finState.subFilters.sortBy=this.value; renderSubscriptionsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="due_asc" ${f.sortBy==='due_asc'?'selected':''}>Venc. (mais próximo)</option><option value="due_desc" ${f.sortBy==='due_desc'?'selected':''}>Venc. (mais distante)</option><option value="start_desc" ${f.sortBy==='start_desc'?'selected':''}>Início (mais recente)</option><option value="start_asc" ${f.sortBy==='start_asc'?'selected':''}>Início (mais antigo)</option></select>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        ${[{id:'all',label:'Todos status'},{id:'active',label:'Ativas'},{id:'trialing',label:'Teste gratuito'},{id:'expired_group',label:'Vencidas'},{id:'suspended',label:'Suspensas'},{id:'canceled',label:'Canceladas'}].map((s) => `<button type="button" onclick="finState.subFilters.status='${s.id}'; renderSubscriptionsTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${f.status === s.id ? 'bg-violet-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${s.label}</button>`).join('')}
+      </div>
+    </div>
+
+    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
+      <div class="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
+        <span class="font-bold text-white">Assinaturas (${filtered.length})</span>
+        <span class="text-[11px] text-slate-400">Sem renovação automática simulada · Ativação validada pelo Mercado Pago</span>
+      </div>
+      ${filtered.length ? `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-950/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="px-4 py-3">Cliente / ID</th>
+                <th class="px-4 py-3">Plano / Modalidade</th>
+                <th class="px-4 py-3">Valor</th>
+                <th class="px-4 py-3">Início / Vencimento</th>
+                <th class="px-4 py-3">Status / Teste</th>
+                <th class="px-4 py-3">Pagamento</th>
+                <th class="px-4 py-3 text-right">Detalhes</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">
+              ${filtered.map((c) => {
+                const cycleLabel = String(c.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal';
+                const val = getClientContractedValue(c);
+                const latestPay = getSubLatestPayment(c.workspace_id);
+                const trial = getTrialMeta(c, now);
+                const subId = c.subscription_id || c.workspace_id;
+                return `
+                  <tr class="hover:bg-slate-800/50 transition cursor-pointer" onclick="openSubDrawer('${esc(c.workspace_id)}')">
+                    <td class="px-4 py-3"><p class="font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</p><p class="text-[11px] text-slate-400">${esc(c.admin_email || '—')}</p><p class="text-[10px] font-mono text-slate-500">ID: ${esc(subId)}</p></td>
+                    <td class="px-4 py-3"><span class="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-bold uppercase text-violet-300">${esc(c.plan_id || '—')}</span><p class="mt-1 text-[11px] text-slate-400">${cycleLabel}</p></td>
+                    <td class="px-4 py-3 font-bold text-emerald-300">${val !== null ? brl(val) : '—'}</td>
+                    <td class="px-4 py-3 text-[11px] text-slate-300"><p>Início: ${c.current_period_start ? new Date(c.current_period_start).toLocaleDateString('pt-BR') : '—'}</p><p class="text-slate-400">Venc.: ${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</p></td>
+                    <td class="px-4 py-3"><span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(c.status)}">${esc(c.status || '—')}</span>${trial.used ? `<p class="mt-1 text-[10px] text-indigo-300">${esc(trial.label)}</p>` : ''}</td>
+                    <td class="px-4 py-3 text-[11px] text-slate-300">${latestPay ? esc((latestPay.payment_method || 'pix').toUpperCase()) : '—'}</td>
+                    <td class="px-4 py-3 text-right"><button type="button" onclick="event.stopPropagation(); openSubDrawer('${esc(c.workspace_id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1.5 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Abrir</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '<div class="p-8 text-center space-y-1"><p class="text-sm font-bold text-white">Nenhuma assinatura encontrada</p><p class="text-xs text-slate-400">Ajuste os filtros ou aguarde novas assinaturas cadastradas no Supabase.</p></div>'}
+    </div>
+  `;
+}
+
+async function openSubDrawer(workspaceId) {
+  finState.selectedSubId = workspaceId;
+  await loadClientAuxData(workspaceId);
+  renderSubDrawer();
+}
+function closeSubDrawer() {
+  finState.selectedSubId = null;
+  document.getElementById('sub-detail-drawer')?.classList.add('hidden');
+}
+
+function renderSubDrawer() {
+  const drawer = document.getElementById('sub-detail-drawer');
+  const body = document.getElementById('sub-drawer-body');
+  const c = finState.clients.find((x) => x.workspace_id === finState.selectedSubId);
+  if (!drawer || !body || !c) return;
+
+  const wid = c.workspace_id;
+  const subPayments = finState.payments.filter((p) => p.workspace_id === wid);
+  const subHistory = finState.planHistory.filter((h) => h.workspace_id === wid || h.target_id === wid);
+  const subAudit = finState.auditLogs.filter((a) => a.target_id === wid);
+  const notes = finState.clientNotes[wid] || [];
+  const flags = getSubAlertFlags(c);
+  const trial = getTrialMeta(c);
+  const contractedVal = getClientContractedValue(c);
+  const cycleVal = String(c.billing_cycle || 'monthly').toLowerCase();
+  const dueDateStr = c.current_period_end ? new Date(c.current_period_end).toISOString().slice(0, 10) : '';
+
+  drawer.classList.remove('hidden');
+  body.innerHTML = `
+    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div><span class="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-violet-300">Detalhes da Assinatura</span><h2 class="mt-1 text-lg font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</h2><p class="text-xs text-slate-400">${esc(c.admin_email || '—')} · ID: <span class="font-mono text-slate-300">${esc(c.subscription_id || wid)}</span></p></div>
+      <button type="button" onclick="closeSubDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
+    </div>
+
+    ${flags.length ? `<div class="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs space-y-1"><p class="font-extrabold text-rose-300">⚠️ Alertas desta assinatura</p><div class="flex flex-wrap gap-1.5">${flags.map((fl) => `<span class="rounded-full bg-slate-950/70 px-2.5 py-0.5 text-[11px] font-bold text-rose-200">${esc(fl.label)}</span>`).join('')}</div></div>` : ''}
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Resumo da Assinatura</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <div><span class="text-slate-500">Plano:</span> <strong class="uppercase text-violet-300">${esc(c.plan_id || '—')}</strong></div>
+        <div><span class="text-slate-500">Modalidade:</span> <span class="text-slate-200">${cycleVal === 'yearly' ? 'Anual' : 'Mensal'}</span></div>
+        <div><span class="text-slate-500">Valor contratado:</span> <strong class="text-emerald-300">${contractedVal !== null ? brl(contractedVal) : 'Conforme tabela'}</strong></div>
+        <div><span class="text-slate-500">Status atual:</span> <strong class="text-white">${esc(c.status || '—')}</strong></div>
+        <div><span class="text-slate-500">Contratação:</span> <span class="text-slate-200">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</span></div>
+        <div><span class="text-slate-500">Início do ciclo:</span> <span class="text-slate-200">${c.current_period_start ? new Date(c.current_period_start).toLocaleDateString('pt-BR') : '—'}</span></div>
+        <div><span class="text-slate-500">Vencimento:</span> <span class="text-slate-200">${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</span></div>
+        <div><span class="text-slate-500">Dados pessoais:</span> <span class="text-emerald-300">Consulta mantida após vencimento</span></div>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-indigo-500/30 bg-slate-950 p-4 space-y-1 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-indigo-300">Teste Gratuito (7 dias)</h3>
+      <p class="text-slate-200">Situação: <strong>${esc(trial.label)}</strong> · Já utilizou: <strong>${trial.used ? 'Sim (reutilização bloqueada)' : 'Não'}</strong></p>
+      <p class="text-slate-400">Início: ${c.trial_starts_at ? new Date(c.trial_starts_at).toLocaleDateString('pt-BR') : '—'} · Encerramento: ${c.trial_ends_at ? new Date(c.trial_ends_at).toLocaleDateString('pt-BR') : '—'}</p>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Pagamentos e Mercado Pago (${subPayments.length})</h3>
+      ${subPayments.length ? subPayments.map((p) => `<div class="rounded-xl border border-white/5 bg-slate-900 p-2.5 space-y-1"><div class="flex items-center justify-between gap-2"><span class="font-bold text-white">${brl(p.amount_brl)} · ${esc((p.payment_method || 'pix').toUpperCase())}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(p.status)}</span></div><p class="text-[10px] text-slate-400">MP ID: <span class="font-mono text-slate-200">${esc(p.mp_payment_id || 'não sincronizado')}</span> · Ativação aplicada: <strong>${p.activation_applied ? 'Sim' : 'Não'}</strong> · ${new Date(p.created_at).toLocaleString('pt-BR')}</p>${p.processing_error ? `<p class="text-[10px] font-bold text-rose-400">Erro MP/Processamento: ${esc(p.processing_error)}</p>` : ''}</div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhuma transação registrada para esta assinatura.</p>'}
+    </div>
+
+    <div class="rounded-2xl border border-violet-500/30 bg-slate-950 p-4 space-y-3 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-violet-300">Ações Administrativas</h3>
+      <p class="text-[11px] text-slate-400">Não é permitido simular pagamento nem marcar transação como paga sem confirmação válida do Mercado Pago.</p>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label class="text-slate-400">Plano<select id="sub-drawer-plan" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="start" ${c.plan_id==='start'?'selected':''}>Start</option><option value="plus" ${c.plan_id==='plus'?'selected':''}>Plus</option><option value="black" ${c.plan_id==='black'?'selected':''}>Black</option></select></label>
+        <label class="text-slate-400">Modalidade<select id="sub-drawer-cycle" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="monthly" ${cycleVal==='monthly'?'selected':''}>Mensal</option><option value="yearly" ${cycleVal==='yearly'?'selected':''}>Anual</option></select></label>
+        <label class="text-slate-400">Prorrogar (+dias)<input id="sub-drawer-days" type="number" min="0" placeholder="Ex: 7" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
+        <label class="text-slate-400">Corrigir vencimento (opcional)<input id="sub-drawer-due-date" type="date" value="${dueDateStr}" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
+      </div>
+      <label class="block text-slate-400">Motivo / justificativa (obrigatório)<input id="sub-drawer-reason" type="text" placeholder="Descreva o motivo da alteração..." class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="prepareSubAction('${esc(wid)}', 'update')" class="rounded-xl bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano / Modalidade / Prorrogar</button>
+        <button type="button" onclick="prepareSubAction('${esc(wid)}', 'suspend')" class="rounded-xl bg-amber-600/20 px-3 py-2 font-bold text-amber-200 ring-1 ring-amber-500/40 hover:bg-amber-600 hover:text-white">Suspender</button>
+        <button type="button" onclick="prepareSubAction('${esc(wid)}', 'reactivate')" class="rounded-xl bg-emerald-600/20 px-3 py-2 font-bold text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-600 hover:text-white">Reativar</button>
+        <button type="button" onclick="prepareSubAction('${esc(wid)}', 'cancel')" class="rounded-xl bg-rose-600/20 px-3 py-2 font-bold text-rose-200 ring-1 ring-rose-500/40 hover:bg-rose-600 hover:text-white">Cancelar</button>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2.5 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Observações Administrativas</h3>
+      <div class="flex gap-2">
+        <input id="sub-drawer-note-input" type="text" placeholder="Adicionar observação interna..." class="flex-1 rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
+        <button type="button" onclick="prepareSubAction('${esc(wid)}', 'note')" class="rounded-xl bg-slate-800 px-3.5 py-2 font-bold text-white hover:bg-slate-700">Salvar</button>
+      </div>
+      <div class="space-y-1.5">${notes.length ? notes.map((n) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="text-slate-200">${esc(n.note)}</p><p class="text-[10px] text-slate-500">Por ${esc(n.actor)} · ${n.created_at ? new Date(n.created_at).toLocaleString('pt-BR') : 'agora'}</p></div>`).join('') : '<p class="text-[11px] text-slate-500">Sem observações registradas.</p>'}</div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Histórico de Alterações e Auditoria</h3>
+      ${subAudit.length || subHistory.length ? `
+        ${subAudit.slice(0, 10).map((a) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="font-bold text-violet-300">${esc(a.action)}</p><p class="text-slate-200">${esc(a.reason || '')}</p><p class="text-[10px] text-slate-500">${esc(a.actor_email || a.actor_id || 'Admin')} · ${new Date(a.created_at).toLocaleString('pt-BR')}</p></div>`).join('')}
+        ${subHistory.slice(0, 5).map((h) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="text-slate-200">Plano ${esc(h.plan_id || '')} — ${esc(h.reason || '')}</p><p class="text-[10px] text-slate-500">${new Date(h.created_at).toLocaleString('pt-BR')}</p></div>`).join('')}
+      ` : '<p class="text-[11px] text-slate-500">Nenhuma alteração registrada ainda.</p>'}
+    </div>
+  `;
+}
+
+function prepareSubAction(workspaceId, actionType) {
+  const c = finState.clients.find((x) => x.workspace_id === workspaceId);
+  if (!c) return;
+  const newPlan = document.getElementById('sub-drawer-plan')?.value || c.plan_id;
+  const newCycle = document.getElementById('sub-drawer-cycle')?.value || (c.billing_cycle || 'monthly');
+  let extendDays = parseInt(document.getElementById('sub-drawer-days')?.value || '0', 10) || 0;
+  const dueDateInput = (document.getElementById('sub-drawer-due-date')?.value || '').trim();
+  const reason = actionType === 'note'
+    ? (document.getElementById('sub-drawer-note-input')?.value || '').trim()
+    : (document.getElementById('sub-drawer-reason')?.value || '').trim();
+  if (!reason) { alert(actionType === 'note' ? 'Digite uma observação antes de salvar.' : 'Informe o motivo/justificativa da alteração.'); return; }
+  if (actionType === 'update' && dueDateInput && extendDays === 0 && c.current_period_end) {
+    const diff = Math.round((new Date(dueDateInput + 'T23:59:59') - new Date(c.current_period_end)) / (1000 * 60 * 60 * 24));
+    if (diff !== 0) extendDays = diff;
+  }
+  let nextStatus = c.status, actionLabel = 'Atualizar assinatura';
+  if (actionType === 'suspend') { nextStatus = 'suspended'; actionLabel = 'Suspender assinatura'; }
+  if (actionType === 'reactivate') { nextStatus = 'active'; actionLabel = 'Reativar assinatura'; }
+  if (actionType === 'cancel') { nextStatus = 'canceled'; actionLabel = 'Cancelar assinatura'; }
+  if (actionType === 'note') { actionLabel = 'Registrar observação administrativa'; }
+
+  const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
+  finState.pendingAdminAction = { source: 'sub_drawer', workspaceId, actionType, newPlan, nextStatus, cycle: newCycle, extendDays, reason };
+
+  const modal = document.getElementById('admin-confirm-modal');
+  const content = document.getElementById('admin-confirm-content');
+  if (!modal || !content) return;
+  content.innerHTML = `
+    <p><strong>Ação:</strong> ${esc(actionLabel)}</p>
+    <p><strong>Assinatura / Cliente:</strong> ${esc(c.admin_name)} (${esc(workspaceId)})</p>
+    <p><strong>Responsável:</strong> ${esc(actorLabel)}</p>
+    <p><strong>Data/Hora:</strong> ${esc(new Date().toLocaleString('pt-BR'))}</p>
+    <p><strong>Situação anterior:</strong> plano <span class="uppercase">${esc(c.plan_id)}</span> · ${esc(c.billing_cycle || 'monthly')} · status ${esc(c.status)}</p>
+    <p><strong>Nova situação:</strong> plano <span class="uppercase text-violet-300">${esc(newPlan)}</span> · ${esc(newCycle)} · status <span class="text-emerald-300">${esc(nextStatus)}</span>${extendDays ? ` · ajuste ${extendDays > 0 ? '+' : ''}${extendDays} dias` : ''}</p>
+    <p><strong>Motivo:</strong> ${esc(reason)}</p>
+  `;
+  modal.classList.remove('hidden');
+}
+
+// ============================================================================
+// ETAPA 4: GERENCIAMENTO DE PAGAMENTOS (Mercado Pago + Relatórios + Auditoria)
+// ============================================================================
+
+finState.paymentFilters = Object.assign({
+  search: '',
+  plan: 'all',
+  status: 'all',
+  method: 'all',
+  period: 'all',
+  customStart: '',
+  customEnd: '',
+  sortBy: 'date_desc'
+}, finState.paymentFilters || {});
+finState.selectedPaymentId = null;
+finState.paymentSubView = 'list'; // 'list' | 'reports'
+
+function getPaymentClientInfo(p) {
+  const c = finState.clients.find((x) => x.workspace_id === p.workspace_id);
+  return {
+    name: p.payer_name || c?.admin_name || 'Cliente não identificado',
+    email: p.payer_email || c?.admin_email || '—',
+    workspace_id: p.workspace_id || '—',
+    client: c || null
+  };
+}
+
+function getPaymentStatusLabel(status) {
+  const s = String(status || '').toLowerCase();
+  const map = {
+    approved: 'Aprovado',
+    pending: 'Pendente',
+    in_process: 'Em análise',
+    authorized: 'Autorizado',
+    rejected: 'Recusado',
+    cancelled: 'Cancelado',
+    refunded: 'Reembolsado',
+    charged_back: 'Estornado (Chargeback)'
+  };
+  return map[s] || (status || 'Desconhecido');
+}
+
+function getPaymentMethodLabel(method) {
+  const m = String(method || '').toLowerCase();
+  if (m === 'pix') return 'Pix';
+  if (m.includes('card') || m === 'credit_card' || m === 'debit_card') return 'Cartão';
+  return method ? String(method).toUpperCase() : 'Não informado';
+}
+
+function getPaymentPeriodRange() {
+  const f = finState.paymentFilters;
+  const now = new Date();
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  if (f.period === 'today') return { start: startOfDay(now), end: endOfDay(now), label: 'Hoje' };
+  if (f.period === '7d') { const s = new Date(now); s.setDate(s.getDate() - 6); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 7 dias' }; }
+  if (f.period === '30d') { const s = new Date(now); s.setDate(s.getDate() - 29); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 30 dias' }; }
+  if (f.period === 'this_month') return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: endOfDay(now), label: 'Este mês' };
+  if (f.period === 'this_year') return { start: new Date(now.getFullYear(), 0, 1), end: endOfDay(now), label: 'Este ano' };
+  if (f.period === 'custom' && f.customStart && f.customEnd) {
+    return {
+      start: startOfDay(new Date(f.customStart + 'T00:00:00')),
+      end: endOfDay(new Date(f.customEnd + 'T23:59:59')),
+      label: `${f.customStart.split('-').reverse().join('/')} a ${f.customEnd.split('-').reverse().join('/')}`
+    };
+  }
+  return { start: null, end: null, label: 'Todo o período' };
+}
+
+function getFilteredPayments() {
+  const f = finState.paymentFilters;
+  const q = (f.search || '').trim().toLowerCase();
+  const range = getPaymentPeriodRange();
+
+  const filtered = finState.payments.filter((p) => {
+    const info = getPaymentClientInfo(p);
+    if (q) {
+      const hay = [
+        info.name, info.email, p.mp_payment_id, p.id, p.external_reference, p.workspace_id
+      ].map((v) => String(v || '').toLowerCase()).join(' ');
+      if (!hay.includes(q)) return false;
+    }
+    if (f.plan !== 'all' && String(p.plan_id || '').toLowerCase() !== f.plan) return false;
+    const st = String(p.status || '').toLowerCase();
+    if (f.status !== 'all') {
+      if (f.status === 'pending_group' && !isPendingPayment(p)) return false;
+      else if (f.status !== 'pending_group' && st !== f.status) return false;
+    }
+    if (f.method !== 'all') {
+      const m = String(p.payment_method || '').toLowerCase();
+      if (f.method === 'pix' && m !== 'pix') return false;
+      if (f.method === 'card' && !m.includes('card')) return false;
+    }
+    const dt = new Date(p.created_at);
+    if (!inRange(dt, range)) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (f.sortBy === 'date_asc') return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    if (f.sortBy === 'amount_desc') return Number(b.amount_brl || 0) - Number(a.amount_brl || 0);
+    if (f.sortBy === 'amount_asc') return Number(a.amount_brl || 0) - Number(b.amount_brl || 0);
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  });
+  return filtered;
+}
+
+function clearPaymentFilters() {
+  finState.paymentFilters = {
+    search: '', plan: 'all', status: 'all', method: 'all', period: 'all', customStart: '', customEnd: '', sortBy: 'date_desc'
+  };
+  renderPaymentsTab();
+}
+
+function computePaymentIndicators() {
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+  const startYear = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+
+  const approvedUnique = deduplicateApprovedPayments(finState.payments);
+  let totalReceived = 0, revToday = 0, revMonth = 0, revYear = 0;
+  for (const p of approvedUnique) {
+    const val = Number(p.amount_brl || 0);
+    const dt = getPaymentEffectiveDate(p);
+    totalReceived += val;
+    if (dt >= startToday) revToday += val;
+    if (dt >= startMonth) revMonth += val;
+    if (dt >= startYear) revYear += val;
+  }
+
+  const approvedCount = approvedUnique.length;
+  const pendingList = finState.payments.filter(isPendingPayment);
+  const pendingAmount = pendingList.reduce((acc, p) => acc + Number(p.amount_brl || 0), 0);
+  const rejectedCount = finState.payments.filter((p) => String(p.status || '').toLowerCase() === 'rejected').length;
+  const cancelledCount = finState.payments.filter((p) => String(p.status || '').toLowerCase() === 'cancelled').length;
+  const refundedCount = finState.payments.filter((p) => ['refunded', 'charged_back'].includes(String(p.status || '').toLowerCase())).length;
+
+  return {
+    totalReceived, revToday, revMonth, revYear,
+    approvedCount, pendingCount: pendingList.length, pendingAmount,
+    rejectedCount, cancelledCount, refundedCount
+  };
+}
+
+function exportPaymentsCSV() {
+  const list = getFilteredPayments();
+  if (!list.length) { alert('Não há pagamentos para exportar com os filtros atuais.'); return; }
+  const headers = [
+    'Pedido Interno (ID)', 'ID Mercado Pago', 'Cliente', 'E-mail', 'Workspace ID',
+    'Plano', 'Modalidade', 'Valor (BRL)', 'Forma de Pagamento', 'Status',
+    'Criado em', 'Aprovado em', 'Cancelado em', 'Motivo Recusa', 'Ativacao Aplicada'
+  ];
+  const rows = list.map((p) => {
+    const info = getPaymentClientInfo(p);
+    return [
+      p.id, p.mp_payment_id || '', info.name, info.email, p.workspace_id || '',
+      p.plan_id || '', p.billing_cycle || 'monthly', Number(p.amount_brl || 0).toFixed(2),
+      getPaymentMethodLabel(p.payment_method), getPaymentStatusLabel(p.status),
+      p.created_at || '', p.paid_at || p.approved_at || '', p.cancelled_at || '',
+      p.status_detail || '', p.activation_applied ? 'Sim' : 'Não'
+    ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';');
+  });
+  const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pagamentos-saas-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function renderPaymentsTab() {
+  const box = document.getElementById('finance-content');
+  if (!box) return;
+  const f = finState.paymentFilters;
+  const ind = computePaymentIndicators();
+  const filtered = getFilteredPayments();
+  const range = getPaymentPeriodRange();
+
+  const approvedInPeriod = deduplicateApprovedPayments(filtered);
+  const revByPlan = { start: 0, plus: 0, black: 0 };
+  const revByMethod = { pix: 0, card: 0, other: 0 };
+  for (const p of approvedInPeriod) {
+    const v = Number(p.amount_brl || 0);
+    const pid = String(p.plan_id || '').toLowerCase();
+    if (pid in revByPlan) revByPlan[pid] += v;
+    const m = String(p.payment_method || '').toLowerCase();
+    if (m === 'pix') revByMethod.pix += v;
+    else if (m.includes('card')) revByMethod.card += v;
+    else revByMethod.other += v;
+  }
+  const pendingInPeriod = filtered.filter(isPendingPayment);
+  const rejectedInPeriod = filtered.filter((p) => String(p.status || '').toLowerCase() === 'rejected');
+  const refundedInPeriod = filtered.filter((p) => ['refunded', 'charged_back'].includes(String(p.status || '').toLowerCase()));
+
+  box.innerHTML = `
+    <!-- Indicadores (10 métricas obrigatórias) -->
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Total recebido (aprovados)</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${brl(ind.totalReceived)}</p></div>
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Recebido hoje</p><p class="mt-1 text-lg font-extrabold text-white">${brl(ind.revToday)}</p></div>
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Recebido no mês</p><p class="mt-1 text-lg font-extrabold text-white">${brl(ind.revMonth)}</p></div>
+      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-violet-300">Recebido no ano</p><p class="mt-1 text-lg font-extrabold text-violet-200">${brl(ind.revYear)}</p></div>
+      <div class="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5"><p class="text-[11px] text-amber-200">Aguardando pagamento</p><p class="mt-1 text-lg font-extrabold text-amber-200">${brl(ind.pendingAmount)}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos aprovados</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${ind.approvedCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos pendentes</p><p class="mt-1 text-lg font-extrabold text-amber-300">${ind.pendingCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos recusados</p><p class="mt-1 text-lg font-extrabold text-rose-300">${ind.rejectedCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos cancelados</p><p class="mt-1 text-lg font-extrabold text-slate-300">${ind.cancelledCount}</p></div>
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Pagamentos reembolsados</p><p class="mt-1 text-lg font-extrabold text-violet-300">${ind.refundedCount}</p></div>
+    </div>
+
+    <!-- Alternância Lista / Relatórios + Exportação CSV -->
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-900 p-3">
+      <div class="flex gap-1.5">
+        <button type="button" onclick="finState.paymentSubView='list'; renderPaymentsTab();" class="rounded-xl px-3.5 py-2 text-xs font-bold ${finState.paymentSubView==='list'?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">Lista de Pagamentos (${filtered.length})</button>
+        <button type="button" onclick="finState.paymentSubView='reports'; renderPaymentsTab();" class="rounded-xl px-3.5 py-2 text-xs font-bold ${finState.paymentSubView==='reports'?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">Relatórios Financeiros</button>
+      </div>
+      <button type="button" onclick="exportPaymentsCSV()" class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-600 hover:text-white">⬇ Exportar CSV</button>
+    </div>
+
+    <!-- Pesquisa e Filtros -->
+    <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
+      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-6">
+        <input type="text" value="${esc(f.search)}" oninput="finState.paymentFilters.search=this.value; renderPaymentsTab();" placeholder="Buscar nome, e-mail ou ID Mercado Pago / pedido..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
+        <select onchange="finState.paymentFilters.plan=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.plan==='all'?'selected':''}>Todos os planos</option>
+          <option value="start" ${f.plan==='start'?'selected':''}>Start</option>
+          <option value="plus" ${f.plan==='plus'?'selected':''}>Plus</option>
+          <option value="black" ${f.plan==='black'?'selected':''}>Black</option>
+        </select>
+        <select onchange="finState.paymentFilters.status=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.status==='all'?'selected':''}>Todos os status</option>
+          <option value="approved" ${f.status==='approved'?'selected':''}>Aprovados</option>
+          <option value="pending_group" ${f.status==='pending_group'?'selected':''}>Pendentes / Em análise</option>
+          <option value="rejected" ${f.status==='rejected'?'selected':''}>Recusados</option>
+          <option value="cancelled" ${f.status==='cancelled'?'selected':''}>Cancelados</option>
+          <option value="refunded" ${f.status==='refunded'?'selected':''}>Reembolsados</option>
+          <option value="charged_back" ${f.status==='charged_back'?'selected':''}>Chargeback</option>
+        </select>
+        <select onchange="finState.paymentFilters.method=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.method==='all'?'selected':''}>Pix e Cartão</option>
+          <option value="pix" ${f.method==='pix'?'selected':''}>Pix</option>
+          <option value="card" ${f.method==='card'?'selected':''}>Cartão</option>
+        </select>
+        <select onchange="finState.paymentFilters.sortBy=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="date_desc" ${f.sortBy==='date_desc'?'selected':''}>Data (mais recentes)</option>
+          <option value="date_asc" ${f.sortBy==='date_asc'?'selected':''}>Data (mais antigos)</option>
+          <option value="amount_desc" ${f.sortBy==='amount_desc'?'selected':''}>Valor (maior primeiro)</option>
+          <option value="amount_asc" ${f.sortBy==='amount_asc'?'selected':''}>Valor (menor primeiro)</option>
+        </select>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${[
+            { id: 'all', label: 'Tudo' }, { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' },
+            { id: '30d', label: '30 dias' }, { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' },
+            { id: 'custom', label: 'Personalizado' }
+          ].map((pr) => `<button type="button" onclick="finState.paymentFilters.period='${pr.id}'; renderPaymentsTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${f.period===pr.id?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${pr.label}</button>`).join('')}
+          ${f.period === 'custom' ? `
+            <input type="date" value="${esc(f.customStart)}" onchange="finState.paymentFilters.customStart=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+            <input type="date" value="${esc(f.customEnd)}" onchange="finState.paymentFilters.customEnd=this.value; renderPaymentsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+          ` : ''}
+        </div>
+        <button type="button" onclick="clearPaymentFilters()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700">Limpar filtros</button>
+      </div>
+    </div>
+
+    ${finState.paymentSubView === 'reports' ? `
+      <!-- Relatórios Financeiros -->
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-violet-300">Faturamento por Plano (${esc(range.label)})</h3>
+          <p class="text-[11px] text-slate-400">Somente pagamentos aprovados e sem duplicidade.</p>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Start</span><strong class="text-emerald-300">${brl(revByPlan.start)}</strong></div>
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Plus</span><strong class="text-emerald-300">${brl(revByPlan.plus)}</strong></div>
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Black</span><strong class="text-emerald-300">${brl(revByPlan.black)}</strong></div>
+          </div>
+        </div>
+        <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-violet-300">Faturamento por Forma de Pagamento (${esc(range.label)})</h3>
+          <p class="text-[11px] text-slate-400">Somente pagamentos efetivamente aprovados.</p>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Pix</span><strong class="text-emerald-300">${brl(revByMethod.pix)}</strong></div>
+            <div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Cartão</span><strong class="text-emerald-300">${brl(revByMethod.card)}</strong></div>
+            ${revByMethod.other > 0 ? `<div class="flex justify-between rounded-xl bg-slate-950 px-3 py-2"><span>Outros</span><strong class="text-emerald-300">${brl(revByMethod.other)}</strong></div>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="rounded-3xl border border-amber-500/30 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-amber-300">Pendentes (${pendingInPeriod.length})</h3>
+          ${pendingInPeriod.length ? pendingInPeriod.slice(0, 8).map((p) => `<div class="rounded-xl bg-slate-950 p-2 flex justify-between"><span>${esc(getPaymentClientInfo(p).name)}</span><strong class="text-amber-300">${brl(p.amount_brl)}</strong></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum pagamento pendente neste período.</p>'}
+        </div>
+        <div class="rounded-3xl border border-rose-500/30 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-rose-300">Recusados (${rejectedInPeriod.length})</h3>
+          ${rejectedInPeriod.length ? rejectedInPeriod.slice(0, 8).map((p) => `<div class="rounded-xl bg-slate-950 p-2 flex justify-between"><span>${esc(getPaymentClientInfo(p).name)}</span><strong class="text-rose-300">${brl(p.amount_brl)}</strong></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum pagamento recusado neste período.</p>'}
+        </div>
+        <div class="rounded-3xl border border-violet-500/30 bg-slate-900 p-4 space-y-2 text-xs">
+          <h3 class="font-extrabold text-violet-300">Reembolsos (${refundedInPeriod.length})</h3>
+          ${refundedInPeriod.length ? refundedInPeriod.slice(0, 8).map((p) => `<div class="rounded-xl bg-slate-950 p-2 flex justify-between"><span>${esc(getPaymentClientInfo(p).name)}</span><strong class="text-violet-300">${brl(p.amount_brl)}</strong></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum reembolso registrado neste período.</p>'}
+        </div>
+      </div>
+    ` : `
+      <!-- Lista de Pagamentos -->
+      <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 text-xs">
+          <span class="font-bold text-white">Transações (${filtered.length})</span>
+          <span class="text-[11px] text-slate-400">Aprovação manual desabilitada · Validação exclusiva via Mercado Pago</span>
+        </div>
+        ${filtered.length ? `
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-950/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th class="px-4 py-3">Cliente</th>
+                  <th class="px-4 py-3">Plano / Modalidade</th>
+                  <th class="px-4 py-3">Valor</th>
+                  <th class="px-4 py-3">Data / Hora</th>
+                  <th class="px-4 py-3">Forma / Status</th>
+                  <th class="px-4 py-3">ID MP / Pedido Interno</th>
+                  <th class="px-4 py-3 text-right">Detalhes</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/5">
+                ${filtered.map((p) => {
+                  const info = getPaymentClientInfo(p);
+                  const cycleLabel = String(p.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal';
+                  return `
+                    <tr class="hover:bg-slate-800/50 transition cursor-pointer" onclick="openPaymentDrawer('${esc(p.id)}')">
+                      <td class="px-4 py-3"><p class="font-extrabold text-white">${esc(info.name)}</p><p class="text-[11px] text-slate-400">${esc(info.email)}</p></td>
+                      <td class="px-4 py-3"><span class="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-bold uppercase text-violet-300">${esc(p.plan_id || '—')}</span><p class="mt-1 text-[11px] text-slate-400">${cycleLabel}</p></td>
+                      <td class="px-4 py-3 font-extrabold text-white">${brl(p.amount_brl)}</td>
+                      <td class="px-4 py-3 text-[11px] text-slate-300">${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : '—'}</td>
+                      <td class="px-4 py-3"><p class="text-[11px] text-slate-300">${esc(getPaymentMethodLabel(p.payment_method))}</p><span class="mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></td>
+                      <td class="px-4 py-3 text-[10px] font-mono text-slate-400"><p>MP: <span class="text-slate-200">${esc(p.mp_payment_id || 'aguardando')}</span></p><p>Ped: <span class="text-slate-300">${esc(p.id)}</span></p></td>
+                      <td class="px-4 py-3 text-right"><button type="button" onclick="event.stopPropagation(); openPaymentDrawer('${esc(p.id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1.5 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Abrir</button></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `
+          <div class="p-10 text-center space-y-2">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-xl">💳</div>
+            <p class="text-sm font-extrabold text-white">Ainda não existem registros de pagamento</p>
+            <p class="mx-auto max-w-md text-xs text-slate-400">Nenhum pagamento foi encontrado para os filtros selecionados. Assim que um cliente iniciar ou concluir um pagamento via Mercado Pago, ele aparecerá automaticamente aqui.</p>
+          </div>
+        `}
+      </div>
+    `}
+  `;
+}
+
+function openPaymentDrawer(paymentId) {
+  finState.selectedPaymentId = paymentId;
+  renderPaymentDrawer();
+}
+
+function closePaymentDrawer() {
+  finState.selectedPaymentId = null;
+  document.getElementById('payment-detail-drawer')?.classList.add('hidden');
+}
+
+function renderPaymentDrawer() {
+  const drawer = document.getElementById('payment-detail-drawer');
+  const body = document.getElementById('payment-drawer-body');
+  const p = finState.payments.find((x) => String(x.id) === String(finState.selectedPaymentId));
+  if (!drawer || !body || !p) return;
+
+  const info = getPaymentClientInfo(p);
+  const payAudit = finState.auditLogs.filter((a) => String(a.target_id) === String(p.id) || (p.mp_payment_id && String(a.target_id) === String(p.mp_payment_id)));
+  const isApproved = String(p.status || '').toLowerCase() === 'approved';
+  const canRefund = isApproved && Boolean(p.mp_payment_id);
+
+  drawer.classList.remove('hidden');
+  body.innerHTML = `
+    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div>
+        <span class="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-violet-300">Detalhes do Pagamento</span>
+        <h2 class="mt-1 text-lg font-extrabold text-white">${brl(p.amount_brl)} · ${esc(getPaymentStatusLabel(p.status))}</h2>
+        <p class="text-xs text-slate-400">Pedido interno: <span class="font-mono text-slate-200">${esc(p.id)}</span></p>
+      </div>
+      <button type="button" onclick="closePaymentDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Dados da Transação e Cliente</h3>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div><span class="text-slate-500">Cliente:</span> <strong class="text-white">${esc(info.name)}</strong></div>
+        <div><span class="text-slate-500">E-mail:</span> <span class="text-slate-200">${esc(info.email)}</span></div>
+        <div><span class="text-slate-500">Workspace ID:</span> <span class="font-mono text-slate-300">${esc(info.workspace_id)}</span></div>
+        <div><span class="text-slate-500">Plano / Ciclo:</span> <strong class="uppercase text-violet-300">${esc(p.plan_id || '—')}</strong> (${String(p.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal'})</div>
+        <div><span class="text-slate-500">Forma:</span> <span class="text-slate-200">${esc(getPaymentMethodLabel(p.payment_method))}</span></div>
+        <div><span class="text-slate-500">Status:</span> <span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>
+        <div><span class="text-slate-500">ID Mercado Pago:</span> <span class="font-mono text-emerald-300">${esc(p.mp_payment_id || 'não informado')}</span></div>
+        <div><span class="text-slate-500">Ativação aplicada:</span> <strong class="${p.activation_applied ? 'text-emerald-300' : 'text-amber-300'}">${p.activation_applied ? 'Sim' : 'Não'}</strong></div>
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-1.5 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Datas e Motivos</h3>
+      <p><span class="text-slate-500">Criado em:</span> <span class="text-slate-200">${p.created_at ? new Date(p.created_at).toLocaleString('pt-BR') : '—'}</span></p>
+      <p><span class="text-slate-500">Aprovado em:</span> <span class="text-emerald-300">${(p.paid_at || p.approved_at) ? new Date(p.paid_at || p.approved_at).toLocaleString('pt-BR') : '—'}</span></p>
+      <p><span class="text-slate-500">Cancelado em:</span> <span class="text-rose-300">${p.cancelled_at ? new Date(p.cancelled_at).toLocaleString('pt-BR') : '—'}</span></p>
+      <p><span class="text-slate-500">Reembolsado em:</span> <span class="text-violet-300">${p.refunded_at ? new Date(p.refunded_at).toLocaleString('pt-BR') : '—'}</span></p>
+      ${p.status_detail ? `<p class="pt-1"><span class="text-slate-500">Detalhe / Motivo MP:</span> <strong class="text-amber-300">${esc(p.status_detail)}</strong></p>` : ''}
+      ${p.processing_error ? `<p class="pt-1 text-rose-400"><strong>Erro de integração:</strong> ${esc(p.processing_error)}</p>` : ''}
+    </div>
+
+    <div class="rounded-2xl border border-violet-500/30 bg-slate-950 p-4 space-y-3 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-violet-300">Ações Administrativas Seguras</h3>
+      <p class="text-[11px] text-slate-400">Não é permitido alterar manualmente o status para aprovado. Toda sincronização ou reembolso passa pelo backend/Edge Function autenticada no Mercado Pago.</p>
+      <input id="pay-drawer-reason" type="text" placeholder="Motivo / observação (obrigatório)" class="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="preparePaymentAction('${esc(p.id)}', 'payment_sync')" class="rounded-xl bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500">↻ Consultar / Sincronizar no Mercado Pago</button>
+        <button type="button" onclick="preparePaymentAction('${esc(p.id)}', 'payment_note')" class="rounded-xl bg-slate-800 px-3 py-2 font-bold text-slate-200 hover:bg-slate-700">Salvar Observação</button>
+        ${canRefund ? `<button type="button" onclick="preparePaymentAction('${esc(p.id)}', 'payment_refund')" class="rounded-xl bg-rose-600/20 px-3 py-2 font-bold text-rose-200 ring-1 ring-rose-500/40 hover:bg-rose-600 hover:text-white">Solicitar Reembolso</button>` : ''}
+      </div>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Histórico e Auditoria desta Transação</h3>
+      ${payAudit.length ? payAudit.map((a) => `
+        <div class="rounded-xl bg-slate-900 p-2.5">
+          <p class="font-bold text-violet-300">${esc(a.action)}</p>
+          <p class="text-slate-200">${esc(a.reason || '')}</p>
+          <p class="text-[10px] text-slate-500">${esc(a.actor_email || a.actor_id || 'Sistema')} · ${new Date(a.created_at).toLocaleString('pt-BR')}</p>
+        </div>
+      `).join('') : '<p class="text-[11px] text-slate-500">Nenhum evento de auditoria registrado para este pagamento.</p>'}
+    </div>
+  `;
+}
+
+function preparePaymentAction(paymentId, actionType) {
+  const p = finState.payments.find((x) => String(x.id) === String(paymentId));
+  if (!p) return;
+  const reason = (document.getElementById('pay-drawer-reason')?.value || '').trim();
+  if (!reason) { alert('Informe o motivo ou observação antes de executar a ação.'); return; }
+
+  const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
+  const labels = {
+    payment_sync: 'Consultar e sincronizar status no Mercado Pago',
+    payment_note: 'Registrar observação administrativa no pagamento',
+    payment_refund: 'Solicitar reembolso pela API do Mercado Pago'
+  };
+
+  finState.pendingAdminAction = {
+    source: 'payment_drawer',
+    paymentId: p.id,
+    mpPaymentId: p.mp_payment_id || null,
+    workspaceId: p.workspace_id,
+    actionType,
+    reason
+  };
+
+  const modal = document.getElementById('admin-confirm-modal');
+  const content = document.getElementById('admin-confirm-content');
+  if (!modal || !content) return;
+  content.innerHTML = `
+    <p><strong>Ação:</strong> ${esc(labels[actionType] || actionType)}</p>
+    <p><strong>Pedido interno:</strong> <span class="font-mono">${esc(p.id)}</span></p>
+    <p><strong>ID Mercado Pago:</strong> <span class="font-mono">${esc(p.mp_payment_id || '—')}</span></p>
+    <p><strong>Valor:</strong> ${brl(p.amount_brl)}</p>
+    <p><strong>Responsável:</strong> ${esc(actorLabel)}</p>
+    <p><strong>Data/Hora:</strong> ${esc(new Date().toLocaleString('pt-BR'))}</p>
+    <p><strong>Motivo:</strong> ${esc(reason)}</p>
+  `;
+  modal.classList.remove('hidden');
+}
+
+const _renderFinanceTabBase = renderFinanceTab;
+renderFinanceTab = function () {
+  if (finState.tab === 'clients') { renderClientsTab(); return; }
+  if (finState.tab === 'subscriptions') { renderSubscriptionsTab(); return; }
+  if (finState.tab === 'payments') { renderPaymentsTab(); return; }
+  _renderFinanceTabBase();
+};
+
+// ============================================================================
+// ETAPA 6: HISTÓRICO E AUDITORIA (Completa, Imutável e Integrada)
+// ============================================================================
+finState.auditFilters = Object.assign({
+  search: '',
+  category: 'all',
+  actor: 'all',
+  action: 'all',
+  outcome: 'all',
+  period: 'all',
+  customStart: '',
+  customEnd: '',
+  sortBy: 'date_desc',
+  page: 1,
+  pageSize: 20
+}, finState.auditFilters || {});
+finState.selectedAuditId = null;
+
+const AUDIT_CATEGORY_META = {
+  clients: { label: 'Clientes', cls: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
+  subscriptions: { label: 'Assinaturas', cls: 'bg-indigo-500/15 text-indigo-300 ring-indigo-500/30' },
+  payments: { label: 'Pagamentos', cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' },
+  plans: { label: 'Planos', cls: 'bg-violet-500/15 text-violet-300 ring-violet-500/30' },
+  security: { label: 'Segurança', cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' }
+};
+
+function inferAuditCategory(a) {
+  const raw = String(a.category || '').toLowerCase();
+  if (raw in AUDIT_CATEGORY_META) return raw;
+  const act = String(a.action || '').toLowerCase();
+  const tgt = String(a.target_type || '').toLowerCase();
+  if (act.includes('pay') || act.includes('refund') || act.includes('mp') || tgt.includes('payment')) return 'payments';
+  if (act.includes('plan') || tgt.includes('plan')) return 'plans';
+  if (act.includes('sub') || act.includes('extend') || act.includes('suspend') || act.includes('cancel') || act.includes('reactivate')) return 'subscriptions';
+  if (act.includes('client') || act.includes('note') || tgt.includes('client') || tgt.includes('workspace')) return 'clients';
+  return 'security';
+}
+
+function getAuditOutcome(a) {
+  const o = String(a.outcome || '').toLowerCase();
+  if (o === 'failure' || o === 'error' || o === 'failed') return 'failure';
+  const act = String(a.action || '').toLowerCase();
+  if (act.includes('error') || act.includes('fail') || act.includes('unauthorized') || act.includes('rejected')) return 'failure';
+  return 'success';
+}
+
+function getAuditClientDisplay(a) {
+  const wid = a.workspace_id || (a.target_type === 'workspace' ? a.target_id : null);
+  const c = wid ? finState.clients.find((x) => String(x.workspace_id) === String(wid)) : null;
+  return {
+    name: a.client_name || c?.admin_name || (wid ? 'Cliente ' + wid : '—'),
+    email: a.client_email || c?.admin_email || '',
+    workspace_id: wid || ''
+  };
+}
+
+function sanitizeDisplayJson(obj) {
+  if (!obj) return null;
+  if (typeof obj === 'string') {
+    try { return sanitizeDisplayJson(JSON.parse(obj)); } catch (_) { return obj; }
+  }
+  if (Array.isArray(obj)) return obj.map(sanitizeDisplayJson);
+  if (typeof obj === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (/(password|senha|secret|token|apikey|api_key|authorization|cookie|access_token|refresh_token|private_key)/i.test(k)) {
+        out[k] = '[OCULTADO]';
+      } else {
+        out[k] = sanitizeDisplayJson(v);
+      }
+    }
+    return out;
+  }
+  return obj;
+}
+
+function getAuditPeriodRange() {
+  const f = finState.auditFilters;
+  const now = new Date();
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  if (f.period === 'today') return { start: startOfDay(now), end: endOfDay(now), label: 'Hoje' };
+  if (f.period === '7d') { const s = new Date(now); s.setDate(s.getDate() - 6); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 7 dias' }; }
+  if (f.period === '30d') { const s = new Date(now); s.setDate(s.getDate() - 29); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 30 dias' }; }
+  if (f.period === 'this_month') return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: endOfDay(now), label: 'Este mês' };
+  if (f.period === 'this_year') return { start: new Date(now.getFullYear(), 0, 1), end: endOfDay(now), label: 'Este ano' };
+  if (f.period === 'custom' && f.customStart && f.customEnd) {
+    return {
+      start: startOfDay(new Date(f.customStart + 'T00:00:00')),
+      end: endOfDay(new Date(f.customEnd + 'T23:59:59')),
+      label: `${f.customStart.split('-').reverse().join('/')} a ${f.customEnd.split('-').reverse().join('/')}`
+    };
+  }
+  return { start: null, end: null, label: 'Todo o período' };
+}
+
+function getFilteredAuditLogs() {
+  const f = finState.auditFilters;
+  const q = (f.search || '').trim().toLowerCase();
+  const range = getAuditPeriodRange();
+
+  const filtered = (finState.auditLogs || []).filter((a) => {
+    const cat = inferAuditCategory(a);
+    const out = getAuditOutcome(a);
+    const actor = String(a.actor_email || a.actor_id || 'Sistema');
+    const cli = getAuditClientDisplay(a);
+
+    if (q) {
+      const hay = [
+        a.id, a.action, a.description, a.reason, a.target_id,
+        actor, cli.name, cli.email, cli.workspace_id
+      ].map((v) => String(v || '').toLowerCase()).join(' ');
+      if (!hay.includes(q)) return false;
+    }
+    if (f.category !== 'all' && cat !== f.category) return false;
+    if (f.actor !== 'all' && actor !== f.actor) return false;
+    if (f.action !== 'all' && String(a.action || '') !== f.action) return false;
+    if (f.outcome !== 'all' && out !== f.outcome) return false;
+    if (!inRange(new Date(a.created_at), range)) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (f.sortBy === 'date_asc') return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+  });
+  return filtered;
+}
+
+function computeAuditIndicators() {
+  const all = finState.auditLogs || [];
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+
+  let todayCount = 0, monthCount = 0, adminChanges = 0;
+  let unauthorizedCount = 0, errorsCount = 0, paymentsCount = 0, subsCount = 0;
+
+  for (const a of all) {
+    const dt = new Date(a.created_at);
+    const cat = inferAuditCategory(a);
+    const out = getAuditOutcome(a);
+    const act = String(a.action || '').toLowerCase();
+
+    if (dt >= startToday) todayCount++;
+    if (dt >= startMonth) monthCount++;
+    if (['plans', 'subscriptions', 'clients'].includes(cat) || act.includes('update') || act.includes('note')) adminChanges++;
+    if (act.includes('unauthorized') || act.includes('denied') || act.includes('auth_failure')) unauthorizedCount++;
+    if (out === 'failure' || act.includes('error')) errorsCount++;
+    if (cat === 'payments') paymentsCount++;
+    if (cat === 'subscriptions') subsCount++;
+  }
+
+  return {
+    total: all.length,
+    todayCount,
+    monthCount,
+    adminChanges,
+    unauthorizedCount,
+    errorsCount,
+    paymentsCount,
+    subsCount
+  };
+}
+
+function clearAuditFilters() {
+  finState.auditFilters = {
+    search: '', category: 'all', actor: 'all', action: 'all', outcome: 'all',
+    period: 'all', customStart: '', customEnd: '', sortBy: 'date_desc', page: 1, pageSize: 20
+  };
+  renderAuditTab();
+}
+
+function exportAuditCSV() {
+  const list = getFilteredAuditLogs();
+  if (!list.length) { alert('Não há registros de auditoria para exportar com os filtros atuais.'); return; }
+  const headers = [
+    'ID Evento', 'Data/Hora', 'Categoria', 'Tipo de Ação', 'Resultado',
+    'Usuário Responsável', 'Cliente', 'E-mail Cliente', 'Workspace ID',
+    'Descrição', 'Motivo', 'Dados Anteriores', 'Novos Valores'
+  ];
+  const rows = list.map((a) => {
+    const cat = inferAuditCategory(a);
+    const out = getAuditOutcome(a) === 'success' ? 'Sucesso' : 'Falha';
+    const cli = getAuditClientDisplay(a);
+    const oldVal = a.old_values ? JSON.stringify(sanitizeDisplayJson(a.old_values)) : '';
+    const newVal = a.new_values ? JSON.stringify(sanitizeDisplayJson(a.new_values)) : '';
+    return [
+      a.id,
+      a.created_at ? new Date(a.created_at).toLocaleString('pt-BR') : '',
+      AUDIT_CATEGORY_META[cat]?.label || cat,
+      a.action || '',
+      out,
+      a.actor_email || a.actor_id || 'Sistema',
+      cli.name,
+      cli.email,
+      cli.workspace_id,
+      a.description || a.action || '',
+      a.reason || '',
+      oldVal,
+      newVal
+    ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';');
+  });
+  const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `auditoria-saas-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function openAuditDrawer(auditId) {
+  finState.selectedAuditId = auditId;
+  renderAuditDrawer();
+}
+
+function closeAuditDrawer() {
+  finState.selectedAuditId = null;
+  document.getElementById('audit-detail-drawer')?.classList.add('hidden');
+}
+
+function renderAuditDrawer() {
+  const drawer = document.getElementById('audit-detail-drawer');
+  const body = document.getElementById('audit-drawer-body');
+  const a = (finState.auditLogs || []).find((x) => String(x.id) === String(finState.selectedAuditId));
+  if (!drawer || !body || !a) return;
+
+  const cat = inferAuditCategory(a);
+  const catMeta = AUDIT_CATEGORY_META[cat] || AUDIT_CATEGORY_META.security;
+  const out = getAuditOutcome(a);
+  const cli = getAuditClientDisplay(a);
+  const safeOld = sanitizeDisplayJson(a.old_values);
+  const safeNew = sanitizeDisplayJson(a.new_values);
+  const safeMeta = sanitizeDisplayJson(a.metadata || a.details);
+
+  drawer.classList.remove('hidden');
+  body.innerHTML = `
+    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${catMeta.cls}">${esc(catMeta.label)}</span>
+          <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${out === 'success' ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' : 'bg-rose-500/15 text-rose-300 ring-rose-500/30'}">${out === 'success' ? 'Sucesso' : 'Falha'}</span>
+        </div>
+        <h2 class="mt-2 text-lg font-extrabold text-white">${esc(a.action || 'Evento')}</h2>
+        <p class="text-xs font-mono text-slate-400">ID: ${esc(a.id)}</p>
+      </div>
+      <button type="button" onclick="closeAuditDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
+    </div>
+
+    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Resumo da Operação</h3>
+      <p class="text-slate-200">${esc(a.description || a.action || 'Sem descrição adicional.')}</p>
+      <div class="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+        <div><span class="text-slate-500">Data e horário:</span> <strong class="text-white">${a.created_at ? new Date(a.created_at).toLocaleString('pt-BR') : '—'}</strong></div>
+        <div><span class="text-slate-500">Responsável:</span> <strong class="text-violet-300">${esc(a.actor_email || a.actor_id || 'Sistema')}</strong></div>
+        <div><span class="text-slate-500">Cliente relacionado:</span> <span class="text-slate-200">${esc(cli.name)} ${cli.email ? `(${esc(cli.email)})` : ''}</span></div>
+        <div><span class="text-slate-500">Alvo / Tipo:</span> <span class="font-mono text-slate-300">${esc(a.target_type || '—')} · ${esc(a.target_id || '—')}</span></div>
+      </div>
+      ${a.reason ? `<div class="mt-2 rounded-xl border border-amber-500/25 bg-amber-500/10 p-2.5"><span class="text-amber-300 font-bold">Motivo informado:</span> <span class="text-slate-100">${esc(a.reason)}</span></div>` : ''}
+    </div>
+
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+        <h3 class="font-extrabold uppercase tracking-wider text-slate-400">Dados Anteriores</h3>
+        ${safeOld ? `<pre class="max-h-60 overflow-auto rounded-xl bg-slate-900 p-3 text-[11px] text-rose-200 font-mono">${esc(JSON.stringify(safeOld, null, 2))}</pre>` : '<p class="text-[11px] text-slate-500">Nenhum dado anterior registrado.</p>'}
+      </div>
+      <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+        <h3 class="font-extrabold uppercase tracking-wider text-emerald-400">Novos Valores</h3>
+        ${safeNew ? `<pre class="max-h-60 overflow-auto rounded-xl bg-slate-900 p-3 text-[11px] text-emerald-200 font-mono">${esc(JSON.stringify(safeNew, null, 2))}</pre>` : '<p class="text-[11px] text-slate-500">Nenhum novo valor registrado.</p>'}
+      </div>
+    </div>
+
+    ${safeMeta && Object.keys(safeMeta).length ? `
+      <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
+        <h3 class="font-extrabold uppercase tracking-wider text-slate-400">Informações Técnicas (sem segredos)</h3>
+        <pre class="max-h-48 overflow-auto rounded-xl bg-slate-900 p-3 text-[11px] text-slate-300 font-mono">${esc(JSON.stringify(safeMeta, null, 2))}</pre>
+      </div>
+    ` : ''}
+
+    <div class="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-[11px] text-emerald-200">
+      Registro protegido contra alteração e exclusão no banco de dados (RLS + trigger de imutabilidade).
+    </div>
+  `;
+}
+
+function renderAuditTab() {
+  const box = document.getElementById('finance-content');
+  if (!box) return;
+
+  const f = finState.auditFilters;
+  const ind = computeAuditIndicators();
+  const filtered = getFilteredAuditLogs();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / f.pageSize));
+  if (f.page > totalPages) f.page = totalPages;
+  const startIdx = (f.page - 1) * f.pageSize;
+  const pageItems = filtered.slice(startIdx, startIdx + f.pageSize);
+
+  const uniqueActors = [...new Set((finState.auditLogs || []).map((a) => String(a.actor_email || a.actor_id || 'Sistema')))].sort();
+  const uniqueActions = [...new Set((finState.auditLogs || []).map((a) => String(a.action || '')).filter(Boolean))].sort();
+
+  box.innerHTML = `
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Total de registros</p><p class="mt-1 text-xl font-extrabold text-white">${ind.total}</p></div>
+      <div class="rounded-2xl border border-sky-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-sky-300">Ações hoje</p><p class="mt-1 text-xl font-extrabold text-sky-200">${ind.todayCount}</p></div>
+      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-violet-300">Ações no mês</p><p class="mt-1 text-xl font-extrabold text-violet-200">${ind.monthCount}</p></div>
+      <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Alterações admin.</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${ind.adminChanges}</p></div>
+      <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Acessos não autoriz.</p><p class="mt-1 text-xl font-extrabold text-amber-200">${ind.unauthorizedCount}</p></div>
+      <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Erros no sistema</p><p class="mt-1 text-xl font-extrabold text-rose-200">${ind.errorsCount}</p></div>
+      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Eventos pagamentos</p><p class="mt-1 text-xl font-extrabold text-emerald-200">${ind.paymentsCount}</p></div>
+      <div class="rounded-2xl border border-indigo-400/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-200">Eventos assinaturas</p><p class="mt-1 text-xl font-extrabold text-white">${ind.subsCount}</p></div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-900 p-3">
+      <div>
+        <h2 class="text-sm font-extrabold text-white">Histórico e Auditoria (Etapa 6)</h2>
+        <p class="text-[11px] text-slate-400">Registros imutáveis gravados no backend · Somente Administrador da Plataforma pode consultar.</p>
+      </div>
+      <button type="button" onclick="exportAuditCSV()" class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-600 hover:text-white">⬇ Exportar CSV (${filtered.length})</button>
+    </div>
+
+    <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
+      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-6">
+        <input type="text" value="${esc(f.search)}" oninput="finState.auditFilters.search=this.value; finState.auditFilters.page=1; renderAuditTab();" placeholder="Buscar por nome, e-mail, ID do evento ou motivo..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
+        <select onchange="finState.auditFilters.category=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.category==='all'?'selected':''}>Todas categorias</option>
+          <option value="clients" ${f.category==='clients'?'selected':''}>Clientes</option>
+          <option value="subscriptions" ${f.category==='subscriptions'?'selected':''}>Assinaturas</option>
+          <option value="payments" ${f.category==='payments'?'selected':''}>Pagamentos</option>
+          <option value="plans" ${f.category==='plans'?'selected':''}>Planos</option>
+          <option value="security" ${f.category==='security'?'selected':''}>Segurança</option>
+        </select>
+        <select onchange="finState.auditFilters.actor=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.actor==='all'?'selected':''}>Todos usuários</option>
+          ${uniqueActors.map((ac) => `<option value="${esc(ac)}" ${f.actor===ac?'selected':''}>${esc(ac)}</option>`).join('')}
+        </select>
+        <select onchange="finState.auditFilters.action=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.action==='all'?'selected':''}>Todas ações</option>
+          ${uniqueActions.map((ac) => `<option value="${esc(ac)}" ${f.action===ac?'selected':''}>${esc(ac)}</option>`).join('')}
+        </select>
+        <select onchange="finState.auditFilters.outcome=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
+          <option value="all" ${f.outcome==='all'?'selected':''}>Todos resultados</option>
+          <option value="success" ${f.outcome==='success'?'selected':''}>Sucesso</option>
+          <option value="failure" ${f.outcome==='failure'?'selected':''}>Falha</option>
+        </select>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${[
+            { id: 'all', label: 'Tudo' }, { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' },
+            { id: '30d', label: '30 dias' }, { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' },
+            { id: 'custom', label: 'Personalizado' }
+          ].map((pr) => `<button type="button" onclick="finState.auditFilters.period='${pr.id}'; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${f.period===pr.id?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${pr.label}</button>`).join('')}
+          ${f.period === 'custom' ? `
+            <input type="date" value="${esc(f.customStart)}" onchange="finState.auditFilters.customStart=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+            <input type="date" value="${esc(f.customEnd)}" onchange="finState.auditFilters.customEnd=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
+          ` : ''}
+        </div>
+        <div class="flex items-center gap-2">
+          <select onchange="finState.auditFilters.sortBy=this.value; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white">
+            <option value="date_desc" ${f.sortBy==='date_desc'?'selected':''}>Mais recentes</option>
+            <option value="date_asc" ${f.sortBy==='date_asc'?'selected':''}>Mais antigos</option>
+          </select>
+          <button type="button" onclick="clearAuditFilters()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700">Limpar filtros</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
+      <div class="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
+        <span class="font-bold text-white">Registros de Auditoria (${filtered.length})</span>
+        <span class="text-[11px] text-slate-400">Página ${f.page} de ${totalPages}</span>
+      </div>
+      ${pageItems.length ? `
+        <div class="divide-y divide-white/5">
+          ${pageItems.map((a) => {
+            const cat = inferAuditCategory(a);
+            const catMeta = AUDIT_CATEGORY_META[cat] || AUDIT_CATEGORY_META.security;
+            const out = getAuditOutcome(a);
+            const cli = getAuditClientDisplay(a);
+            return `
+              <div class="p-4 hover:bg-slate-800/40 transition cursor-pointer flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" onclick="openAuditDrawer('${esc(a.id)}')">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${catMeta.cls}">${esc(catMeta.label)}</span>
+                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${out === 'success' ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' : 'bg-rose-500/15 text-rose-300 ring-rose-500/30'}">${out === 'success' ? 'Sucesso' : 'Falha'}</span>
+                    <strong class="text-xs text-white">${esc(a.action || 'evento')}</strong>
+                  </div>
+                  <p class="text-xs text-slate-300">${esc(a.description || a.reason || 'Operação registrada.')}</p>
+                  <p class="text-[11px] text-slate-400">
+                    Por <strong class="text-slate-200">${esc(a.actor_email || a.actor_id || 'Sistema')}</strong>
+                    ${cli.name !== '—' ? ` · Cliente: <span class="text-violet-300">${esc(cli.name)}</span>` : ''}
+                    · ID: <span class="font-mono text-slate-500">${esc(String(a.id || '').slice(0, 12))}</span>
+                  </p>
+                </div>
+                <div class="flex sm:flex-col items-end justify-between gap-1 text-right shrink-0">
+                  <span class="text-[11px] text-slate-400">${a.created_at ? new Date(a.created_at).toLocaleString('pt-BR') : '—'}</span>
+                  <button type="button" onclick="event.stopPropagation(); openAuditDrawer('${esc(a.id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Detalhes</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        ${totalPages > 1 ? `
+          <div class="flex items-center justify-between border-t border-white/10 px-4 py-3 text-xs">
+            <button type="button" ${f.page <= 1 ? 'disabled' : ''} onclick="finState.auditFilters.page--; renderAuditTab();" class="rounded-xl bg-slate-800 px-3 py-1.5 font-bold text-slate-200 disabled:opacity-40 hover:bg-slate-700">← Anterior</button>
+            <span class="text-slate-400">Exibindo ${startIdx + 1}–${Math.min(startIdx + f.pageSize, filtered.length)} de ${filtered.length}</span>
+            <button type="button" ${f.page >= totalPages ? 'disabled' : ''} onclick="finState.auditFilters.page++; renderAuditTab();" class="rounded-xl bg-slate-800 px-3 py-1.5 font-bold text-slate-200 disabled:opacity-40 hover:bg-slate-700">Próxima →</button>
+          </div>
+        ` : ''}
+      ` : `
+        <div class="p-10 text-center space-y-2">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-xl">🛡️</div>
+          <p class="text-sm font-extrabold text-white">Ainda não existem registros de auditoria</p>
+          <p class="mx-auto max-w-md text-xs text-slate-400">Nenhum evento foi encontrado para os filtros selecionados. Assim que ações administrativas, alterações de planos, assinaturas, pagamentos ou eventos de segurança ocorrerem no backend, eles aparecerão aqui automaticamente.</p>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+const _renderFinanceTabBeforeAudit = renderFinanceTab;
+renderFinanceTab = function () {
+  if (finState.tab === 'audit') { renderAuditTab(); return; }
+  _renderFinanceTabBeforeAudit();
+};
+
   </script>
 </body>
 </html>
