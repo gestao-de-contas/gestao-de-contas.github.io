@@ -4594,5 +4594,225 @@ ${content}
   }
 </script>
 
+
+<div id="modal-saas" class="modal-backdrop fixed inset-0 z-[90] hidden items-end justify-center sm:items-center">
+  <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+    <div class="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <h2 class="text-base font-extrabold text-slate-900">💎 Planos, Assinatura e Painel Comercial</h2>
+        <p class="text-xs text-slate-500">Teste grátis de 7 dias · Pix e Cartão via Mercado Pago</p>
+      </div>
+      <button type="button" onclick="closeSaasModal()" class="rounded-full bg-slate-100 p-1.5 text-slate-500 hover:bg-slate-200">✕</button>
+    </div>
+    <div class="mb-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1">
+      <button type="button" id="saas-tab-plans" onclick="switchSaasTab('plans')" class="rounded-xl bg-white py-2 text-xs font-bold text-violet-700 shadow-sm">Planos</button>
+      <button type="button" id="saas-tab-history" onclick="switchSaasTab('history')" class="rounded-xl py-2 text-xs font-bold text-slate-500">Pagamentos</button>
+      <button type="button" id="saas-tab-admin" onclick="switchSaasTab('admin')" class="hidden rounded-xl py-2 text-xs font-bold text-slate-500">Admin SaaS</button>
+    </div>
+    <div id="saas-body" class="flex-1 space-y-3 overflow-y-auto pr-1 text-xs"></div>
+  </div>
+</div>
+
+<script>
+  window.saasCurrentTab = 'plans';
+  window.saasAdminOverview = [];
+
+  function openSaasModal(tab = 'plans') {
+    const m = document.getElementById('modal-saas');
+    if (!m) return;
+    m.classList.remove('hidden');
+    m.classList.add('flex');
+    const isPlatAdmin = Boolean(currentProfile && currentProfile.platform_role === 'platform_admin');
+    const tabAdmin = document.getElementById('saas-tab-admin');
+    if (tabAdmin) tabAdmin.classList.toggle('hidden', !isPlatAdmin);
+    switchSaasTab(tab);
+  }
+
+  function closeSaasModal() {
+    const m = document.getElementById('modal-saas');
+    if (!m) return;
+    m.classList.add('hidden');
+    m.classList.remove('flex');
+  }
+
+  async function switchSaasTab(tab) {
+    window.saasCurrentTab = tab;
+    ['plans', 'history', 'admin'].forEach((t) => {
+      const btn = document.getElementById('saas-tab-' + t);
+      if (!btn) return;
+      btn.className = t === tab
+        ? 'rounded-xl bg-white py-2 text-xs font-bold text-violet-700 shadow-sm'
+        : 'rounded-xl py-2 text-xs font-bold text-slate-500';
+    });
+    if (typeof loadSaasState === 'function') await loadSaasState();
+    if (tab === 'admin') await loadSaasAdminOverview();
+    renderSaasModalBody();
+  }
+
+  async function loadSaasAdminOverview() {
+    try {
+      const { data, error } = await sb.from('saas_admin_overview').select('*').order('updated_at', { ascending: false });
+      if (!error && Array.isArray(data)) window.saasAdminOverview = data;
+    } catch {}
+  }
+
+  async function startTrial7Days() {
+    if (!currentProfile || !isAdmin()) return;
+    const wsId = currentProfile.workspace_id || currentProfile.id;
+    const { error } = await sb.rpc('ensure_trial_subscription', { ws_id: wsId });
+    if (error) {
+      showToast('Aviso: ' + error.message);
+      return;
+    }
+    showToast('✓ Teste grátis de 7 dias ativado!');
+    await switchSaasTab('plans');
+  }
+
+  window.__selectedPaymentMethod = window.__selectedPaymentMethod || 'pix';
+  function setCheckoutMethod(method) {
+    window.__selectedPaymentMethod = method === 'card' ? 'card' : 'pix';
+    document.querySelectorAll('[data-pm-btn]').forEach((el) => {
+      const active = el.getAttribute('data-pm-btn') === window.__selectedPaymentMethod;
+      el.classList.toggle('ring-2', active);
+      el.classList.toggle('ring-indigo-600', active);
+    });
+  }
+  async function startCheckout(planId, paymentMethod) {
+    paymentMethod = (paymentMethod || window.__selectedPaymentMethod || 'pix') === 'card' ? 'card' : 'pix';
+    if (!currentProfile || !isAdmin()) return;
+    const wsId = currentProfile.workspace_id || currentProfile.id;
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session?.access_token) {
+      showToast('Sessão expirada. Entre novamente.');
+      return;
+    }
+    showToast('Gerando checkout Mercado Pago...');
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/create-checkout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${session.access_token}`
+      },
+      body: JSON.stringify({ plan_id: planId, payment_method: paymentMethod, workspace_id: wsId })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert('Checkout: ' + (out.error || 'Falha ao iniciar pagamento'));
+      return;
+    }
+    if (out.checkout_url) {
+      window.open(out.checkout_url, '_blank', 'noopener');
+    } else {
+      showToast('✓ Plano atualizado!');
+      await switchSaasTab('plans');
+    }
+  }
+
+  function renderSaasModalBody() {
+    const box = document.getElementById('saas-body');
+    if (!box) return;
+    const sub = window.saasState?.subscription;
+    const plans = (window.saasState?.plans && window.saasState.plans.length) ? window.saasState.plans : [
+      { id: 'free', name: 'Gratuito', price_brl: 0, max_people: 0, description: 'Controle básico financeiro.' },
+      { id: 'premium_individual', name: 'Premium Individual', price_brl: 19.90, max_people: 2, description: 'Anexos, chat privado, empréstimos e Drive.' },
+      { id: 'family', name: 'Família', price_brl: 39.90, max_people: 999, description: 'Convidados ilimitados e recursos completos.' }
+    ];
+
+    if (window.saasCurrentTab === 'history') {
+      const pays = window.saasState?.payments || [];
+      box.innerHTML = pays.length ? pays.map((p) => `
+        <div class="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-3">
+          <div>
+            <p class="font-extrabold text-slate-900">${escapeHtml(p.plan_id)} · ${escapeHtml((p.payment_method || 'pix').toUpperCase())}</p>
+            <p class="text-[11px] text-slate-500">${escapeHtml(new Date(p.created_at).toLocaleString('pt-BR'))}</p>
+          </div>
+          <div class="text-right">
+            <p class="font-extrabold text-slate-900">${brl(p.amount_brl)}</p>
+            <span class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">${escapeHtml(p.status)}</span>
+          </div>
+        </div>
+      `).join('') : '<p class="py-8 text-center text-slate-400">Nenhum pagamento registrado ainda.</p>';
+      return;
+    }
+
+    if (window.saasCurrentTab === 'admin') {
+      const rows = window.saasAdminOverview || [];
+      const totalClientes = rows.length;
+      const emTeste = rows.filter((r) => r.status === 'trialing').length;
+      const pagantes = rows.filter((r) => r.status === 'active').length;
+      const vencidos = rows.filter((r) => r.status === 'past_due' || r.status === 'expired').length;
+      const cancelados = rows.filter((r) => r.status === 'canceled').length;
+      const receitaEst = rows.filter((r) => r.status === 'active').reduce((a, b) => a + Number(b.price_brl || 0), 0);
+
+      box.innerHTML = `
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><p class="text-[10px] font-bold text-slate-500">Clientes</p><p class="text-lg font-extrabold">${totalClientes}</p></div>
+          <div class="rounded-2xl border border-indigo-200 bg-indigo-50 p-3"><p class="text-[10px] font-bold text-indigo-700">Em teste</p><p class="text-lg font-extrabold text-indigo-900">${emTeste}</p></div>
+          <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-3"><p class="text-[10px] font-bold text-emerald-700">Pagantes</p><p class="text-lg font-extrabold text-emerald-900">${pagantes}</p></div>
+          <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3"><p class="text-[10px] font-bold text-amber-700">Vencidos</p><p class="text-lg font-extrabold text-amber-900">${vencidos}</p></div>
+          <div class="rounded-2xl border border-rose-200 bg-rose-50 p-3"><p class="text-[10px] font-bold text-rose-700">Cancelados</p><p class="text-lg font-extrabold text-rose-900">${cancelados}</p></div>
+          <div class="rounded-2xl border border-violet-200 bg-violet-50 p-3"><p class="text-[10px] font-bold text-violet-700">Receita MRR</p><p class="text-lg font-extrabold text-violet-900">${brl(receitaEst)}</p></div>
+        </div>
+        <div class="space-y-2">
+          ${rows.map((r) => `
+            <div class="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3">
+              <div>
+                <p class="font-extrabold text-slate-900">${escapeHtml(r.admin_name || r.admin_email || r.workspace_id)}</p>
+                <p class="text-[11px] text-slate-500">Plano: ${escapeHtml(r.plan_name || r.plan_id)} · Status: ${escapeHtml(r.status)}</p>
+              </div>
+              <span class="font-extrabold text-violet-700">${brl(r.price_brl)}</span>
+            </div>
+          `).join('') || '<p class="py-6 text-center text-slate-400">Sem assinaturas cadastradas.</p>'}
+        </div>
+      `;
+      return;
+    }
+
+    const subStatus = sub ? `${sub.plan_id} (${sub.status})` : 'Sem assinatura ativa (elegível a 7 dias grátis)';
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 p-3">
+        <div>
+          <p class="text-[10px] font-extrabold uppercase text-indigo-700">Minha Assinatura</p>
+          <p class="text-sm font-extrabold text-indigo-950">${escapeHtml(subStatus)}</p>
+        </div>
+        ${!sub ? `<button type="button" onclick="startTrial7Days()" class="rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700">Ativar 7 dias grátis</button>` : ''}
+      </div>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        ${plans.map((pl) => `
+          <div class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div>
+              <p class="text-sm font-extrabold text-slate-900">${escapeHtml(pl.name)}</p>
+              <p class="mt-1 text-lg font-extrabold text-violet-700">${Number(pl.price_brl) === 0 ? 'Grátis' : brl(pl.price_brl) + '/mês'}</p>
+              <p class="mt-1 text-[11px] text-slate-500">${escapeHtml(pl.description || '')}</p>
+            </div>
+            <div class="mt-3 space-y-1.5">
+              ${Number(pl.price_brl) === 0
+                ? `<button type="button" onclick="startCheckout('${escapeHtml(pl.id)}','pix')" class="w-full rounded-xl bg-slate-900 py-2 font-bold text-white hover:bg-slate-800">Usar Gratuito</button>`
+                : `
+                  <button type="button" onclick="startCheckout('${escapeHtml(pl.id)}','pix')" class="w-full rounded-xl bg-emerald-600 py-2 font-bold text-white hover:bg-emerald-700">Pagar com Pix</button>
+                  <button type="button" onclick="startCheckout('${escapeHtml(pl.id)}','card')" class="w-full rounded-xl bg-violet-600 py-2 font-bold text-white hover:bg-violet-700">Pagar com Cartão</button>
+                `
+              }
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const logoutBtn = document.getElementById('btn-logout');
+    if (logoutBtn && !document.getElementById('btn-saas-plans')) {
+      const btn = document.createElement('button');
+      btn.id = 'btn-saas-plans';
+      btn.type = 'button';
+      btn.textContent = '💎 Planos';
+      btn.className = 'admin-only rounded-full bg-violet-500/90 px-3 py-1.5 text-[10px] font-extrabold text-white shadow-sm hover:bg-violet-400 active:scale-95';
+      btn.onclick = () => openSaasModal('plans');
+      logoutBtn.parentElement.insertBefore(btn, logoutBtn);
+    }
+  });
+</script>
+
 </body>
 </html>
