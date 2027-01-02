@@ -69,13 +69,6 @@
     </div>
   </div>
 
-  <!-- Drawer / Painel Lateral de Detalhes do Evento de Auditoria (Etapa 6) -->
-  <div id="audit-detail-drawer" class="hidden fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs">
-    <div class="relative h-full w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-900 p-5 space-y-4">
-      <div id="audit-drawer-body" class="space-y-4"></div>
-    </div>
-  </div>
-
   <!-- Modal de Confirmação Obrigatória de Ação Administrativa -->
   <div id="admin-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
     <div class="w-full max-w-md rounded-3xl border border-white/15 bg-slate-900 p-5 space-y-4 text-xs">
@@ -350,11 +343,6 @@ function renderFinanceTab() {
 
   if (finState.tab === 'overview') {
     const m = computeOverviewMetrics();
-    const activeByPlanList = [
-      { id: 'start', label: 'Start', count: m.activeByPlan.start, rev: m.byPlan.start, cnt: m.byPlanCount.start },
-      { id: 'plus', label: 'Plus', count: m.activeByPlan.plus, rev: m.byPlan.plus, cnt: m.byPlanCount.plus },
-      { id: 'black', label: 'Black', count: m.activeByPlan.black, rev: m.byPlan.black, cnt: m.byPlanCount.black }
-    ];
     box.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3.5">
         <div class="flex flex-wrap items-center gap-1.5">
@@ -362,87 +350,18 @@ function renderFinanceTab() {
             { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' }, { id: '30d', label: '30 dias' },
             { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' }, { id: 'all', label: 'Tudo' }, { id: 'custom', label: 'Personalizado' }
           ].map((f) => `<button type="button" onclick="finState.periodFilter='${f.id}'; renderFinanceTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${finState.periodFilter === f.id ? 'bg-violet-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${f.label}</button>`).join('')}
-          ${finState.periodFilter === 'custom' ? `
-            <input type="date" value="${esc(finState.customStart)}" onchange="finState.customStart=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
-            <input type="date" value="${esc(finState.customEnd)}" onchange="finState.customEnd=this.value; renderFinanceTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
-          ` : ''}
         </div>
-        <div class="flex items-center gap-2">
-          <span class="text-[11px] text-slate-400">Período: <strong class="text-slate-200">${esc(m.range.label)}</strong></span>
-          <button type="button" onclick="refreshAllFinance()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700">↻</button>
-        </div>
+        <span class="text-[11px] text-slate-400">Filtro ativo: <strong class="text-slate-200">${esc(m.range.label)}</strong></span>
       </div>
-
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido hoje</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revToday)}</p></div>
         <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-4"><p class="text-[11px] text-emerald-300">Faturamento recebido no mês</p><p class="mt-1 text-2xl font-extrabold text-emerald-300">${brl(m.revMonth)}</p></div>
         <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4"><p class="text-[11px] text-violet-300">Faturamento recebido no ano</p><p class="mt-1 text-2xl font-extrabold text-violet-300">${brl(m.revYear)}</p></div>
         <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-4"><p class="text-[11px] text-amber-300">Pagamentos pendentes</p><p class="mt-1 text-2xl font-extrabold text-amber-300">${m.pendingCount}</p><p class="mt-1 text-[10px] text-amber-200/80">Valor em aberto: <strong>${brl(m.pendingTotal)}</strong></p></div>
       </div>
-
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Total de clientes</p><p class="mt-1 text-xl font-extrabold text-white">${m.totalClients}</p></div>
-        <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Em período de teste</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${m.trialing}</p></div>
-        <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Assinaturas ativas</p><p class="mt-1 text-xl font-extrabold text-emerald-300">${m.active}</p></div>
-        <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Vencidas / Suspensas</p><p class="mt-1 text-xl font-extrabold text-amber-300">${m.pastDue}</p></div>
-        <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Canceladas</p><p class="mt-1 text-xl font-extrabold text-rose-300">${m.canceled}</p></div>
-      </div>
-
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-        ${activeByPlanList.map((p) => `
-          <div class="rounded-2xl border border-white/10 bg-slate-900 p-4 flex items-center justify-between">
-            <div><p class="text-[11px] uppercase font-bold text-violet-300">Plano ${p.label}</p><p class="mt-1 text-lg font-extrabold text-emerald-300">${brl(p.rev)}</p><p class="text-[10px] text-slate-400">${p.cnt} aprovados no período</p></div>
-            <span class="rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-200">${p.count} ativos</span>
-          </div>
-        `).join('')}
-      </div>
-
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div class="rounded-3xl border border-white/10 bg-slate-900 p-5 lg:col-span-2"><h2 class="text-sm font-extrabold text-white">Faturamento Mensal (${new Date().getFullYear()})</h2><div class="mt-3 h-56"><canvas id="chart-monthly-revenue"></canvas></div></div>
         <div class="rounded-3xl border border-white/10 bg-slate-900 p-5"><h2 class="text-sm font-extrabold text-white">Distribuição dos Planos</h2><div class="mt-3 h-56"><canvas id="chart-plans-dist"></canvas></div></div>
-      </div>
-
-      ${(m.problemPayments.length || m.expiringSoon.length) ? `
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div class="rounded-3xl border border-rose-500/30 bg-rose-500/10 p-4 space-y-2">
-            <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-300">⚠️ Alertas Administrativos (${m.problemPayments.length})</h3>
-            ${m.problemPayments.length ? m.problemPayments.slice(0, 5).map((p) => `
-              <button type="button" onclick="switchFinanceTab('payments'); openPaymentDrawer('${esc(p.id)}');" class="w-full text-left rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs hover:bg-slate-900 flex justify-between items-center">
-                <span><strong class="text-white">${esc(getPaymentClientInfo(p).name)}</strong> · ${brl(p.amount_brl)}</span>
-                <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span>
-              </button>
-            `).join('') : '<p class="text-[11px] text-slate-400">Sem falhas ou problemas de ativação no período.</p>'}
-          </div>
-          <div class="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-2">
-            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">⏳ Próximos Vencimentos (${m.expiringSoon.length})</h3>
-            ${m.expiringSoon.length ? m.expiringSoon.slice(0, 5).map((c) => `
-              <button type="button" onclick="switchFinanceTab('clients'); openClientDrawer('${esc(c.workspace_id)}');" class="w-full text-left rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs hover:bg-slate-900 flex justify-between items-center">
-                <span><strong class="text-white">${esc(c.admin_name || c.admin_email)}</strong> · <span class="uppercase text-violet-300">${esc(c.plan_id)}</span></span>
-                <span class="text-[11px] text-amber-200">${new Date(c.current_period_end).toLocaleDateString('pt-BR')}</span>
-              </button>
-            `).join('') : '<p class="text-[11px] text-slate-400">Nenhum vencimento próximo.</p>'}
-          </div>
-        </div>
-      ` : ''}
-
-      <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-        <div class="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
-          <h3 class="font-extrabold text-white">Últimos Pagamentos (${m.recentPayments.length})</h3>
-          <button type="button" onclick="switchFinanceTab('payments')" class="text-[11px] font-bold text-violet-300 hover:underline">Ver todos →</button>
-        </div>
-        ${m.recentPayments.length ? `
-          <div class="divide-y divide-white/5 text-xs">
-            ${m.recentPayments.map((p) => {
-              const info = getPaymentClientInfo(p);
-              return `
-                <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/40 cursor-pointer" onclick="switchFinanceTab('payments'); openPaymentDrawer('${esc(p.id)}');">
-                  <div><p class="font-bold text-white">${esc(info.name)} <span class="text-[10px] uppercase text-violet-300">(${esc(p.plan_id || '—')})</span></p><p class="text-[10px] text-slate-400">${new Date(p.created_at).toLocaleString('pt-BR')} · ${esc(getPaymentMethodLabel(p.payment_method))}</p></div>
-                  <div class="flex items-center gap-2"><span class="font-extrabold text-white">${brl(p.amount_brl)}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        ` : '<div class="p-6 text-center text-xs text-slate-400">Nenhum pagamento encontrado no período selecionado.</div>'}
       </div>
     `;
     renderOverviewCharts(m);
@@ -455,38 +374,16 @@ function renderFinanceTab() {
 
   if (finState.tab === 'plans') {
     box.innerHTML = `
-      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-4 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="text-sm font-extrabold text-white">Gerenciar Planos (Etapa 5)</h2>
-          <p class="text-[11px] text-slate-400">Alterações salvas diretamente em <code class="text-violet-300">public.saas_plans</code> via RPC segura, com auditoria de valores anteriores e novos. Apenas um plano pode ficar em destaque por vez.</p>
-        </div>
-        <span class="rounded-full bg-emerald-500/10 px-3 py-1 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-500/20">Exclusão protegida</span>
-      </div>
       <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
         ${finState.plans.map((pl) => `
-          <div class="rounded-2xl border ${pl.is_featured ? 'border-amber-400/50 ring-1 ring-amber-400/20' : 'border-white/10'} bg-slate-900 p-4 space-y-2.5 text-xs">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-sm font-extrabold text-violet-300">${esc(pl.name)} <span class="text-[11px] font-mono text-slate-400">(${esc(pl.id)})</span></h3>
-              ${pl.is_featured ? '<span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">★ Destaque</span>' : ''}
-            </div>
-            <div class="grid grid-cols-3 gap-2">
-              <label class="col-span-2 block text-slate-400">Nome<input id="plan-name-${pl.id}" type="text" value="${esc(pl.name)}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-              <label class="block text-slate-400">Ordem<input id="plan-order-${pl.id}" type="number" min="0" value="${pl.sort_order ?? 0}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-            </div>
-            <label class="block text-slate-400">Descrição<textarea id="plan-desc-${pl.id}" rows="2" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc(pl.description || '')}</textarea></label>
-            <div class="grid grid-cols-2 gap-2">
-              <label class="block text-slate-400">Mensal (R$)<input id="plan-m-${pl.id}" type="number" step="0.01" min="0" value="${pl.price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-              <label class="block text-slate-400">Anual (R$)<input id="plan-y-${pl.id}" type="number" step="0.01" min="0" value="${pl.yearly_price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <label class="block text-slate-400">Convidados (vazio = ilim.)<input id="plan-p-${pl.id}" type="number" min="0" value="${pl.max_people ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-              <label class="block text-slate-400">Lançam. (vazio = ilim.)<input id="plan-t-${pl.id}" type="number" min="0" value="${pl.max_transactions ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
-            </div>
-            <label class="block text-slate-400">Recursos (1 por linha)<textarea id="plan-f-${pl.id}" rows="3" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('\n'))}</textarea></label>
-            <div class="flex flex-wrap items-center gap-4 pt-1">
-              <label class="flex items-center gap-1.5 text-slate-200"><input id="plan-active-${pl.id}" type="checkbox" ${pl.is_active ? 'checked' : ''} /> Ativo</label>
-              <label class="flex items-center gap-1.5 text-amber-300"><input id="plan-featured-${pl.id}" type="checkbox" ${pl.is_featured ? 'checked' : ''} /> Destaque / Recomendado</label>
-            </div>
+          <div class="rounded-2xl border border-white/10 bg-slate-900 p-4 space-y-2.5 text-xs">
+            <h3 class="text-sm font-extrabold text-violet-300">${esc(pl.name)} (${esc(pl.id)})</h3>
+            <label class="block text-slate-400">Mensal (R$)<input id="plan-m-${pl.id}" type="number" step="0.01" value="${pl.price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+            <label class="block text-slate-400">Anual (R$)<input id="plan-y-${pl.id}" type="number" step="0.01" value="${pl.yearly_price_brl}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+            <label class="block text-slate-400">Limite convidados<input id="plan-p-${pl.id}" type="number" value="${pl.max_people}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+            <label class="block text-slate-400">Limite lançamentos<input id="plan-t-${pl.id}" type="number" value="${pl.max_transactions ?? ''}" class="mt-1 w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" /></label>
+            <textarea id="plan-f-${pl.id}" rows="3" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white">${esc((Array.isArray(pl.features) ? pl.features : []).join('\n'))}</textarea>
+            <label class="flex items-center gap-1"><input id="plan-active-${pl.id}" type="checkbox" ${pl.is_active ? 'checked' : ''} /> Ativo</label>
             <input id="plan-reason-${pl.id}" type="text" placeholder="Motivo da alteração (obrigatório)" class="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white" />
             <button type="button" onclick="savePlanConfig('${pl.id}')" class="w-full rounded-xl bg-violet-600 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano</button>
           </div>
@@ -504,40 +401,18 @@ function renderFinanceTab() {
 }
 
 async function savePlanConfig(planId) {
-  const newName = (document.getElementById('plan-name-' + planId)?.value || '').trim();
-  const newDesc = (document.getElementById('plan-desc-' + planId)?.value || '').trim();
-  const sortOrderRaw = document.getElementById('plan-order-' + planId)?.value.trim();
-  const newSortOrder = sortOrderRaw === '' ? null : parseInt(sortOrderRaw, 10);
   const priceM = parseFloat(document.getElementById('plan-m-' + planId).value);
   const priceY = parseFloat(document.getElementById('plan-y-' + planId).value);
-  const rawPeople = document.getElementById('plan-p-' + planId).value.trim();
-  const maxPeople = rawPeople === '' ? null : parseInt(rawPeople, 10);
+  const maxPeople = parseInt(document.getElementById('plan-p-' + planId).value, 10);
   const rawTx = document.getElementById('plan-t-' + planId).value.trim();
   const maxTx = rawTx === '' ? null : parseInt(rawTx, 10);
   const features = document.getElementById('plan-f-' + planId).value.split('\n').map((s) => s.trim()).filter(Boolean);
   const isActive = document.getElementById('plan-active-' + planId).checked;
-  const isFeatured = document.getElementById('plan-featured-' + planId).checked;
   const reason = (document.getElementById('plan-reason-' + planId).value || '').trim();
-
   if (!reason) { alert('Informe o motivo da alteração.'); return; }
-  if (isNaN(priceM) || priceM < 0) { alert('Preço mensal inválido.'); return; }
-  if (isNaN(priceY) || priceY < 0) { alert('Preço anual inválido.'); return; }
-  if (maxPeople !== null && (isNaN(maxPeople) || maxPeople < 0)) { alert('Limite de convidados inválido.'); return; }
-  if (maxTx !== null && (isNaN(maxTx) || maxTx < 0)) { alert('Limite de lançamentos inválido.'); return; }
-
   const { error } = await sb.rpc('saas_update_plan', {
-    target_plan_id: planId,
-    new_price_brl: priceM,
-    new_yearly_price_brl: priceY,
-    new_max_people: maxPeople,
-    new_max_transactions: maxTx,
-    new_features: features,
-    new_is_active: isActive,
-    reason,
-    new_name: newName || null,
-    new_description: newDesc,
-    new_sort_order: newSortOrder,
-    new_is_featured: isFeatured
+    target_plan_id: planId, new_price_brl: priceM, new_yearly_price_brl: priceY,
+    new_max_people: maxPeople, new_max_transactions: maxTx, new_features: features, new_is_active: isActive, reason
   });
   if (error) { alert('Erro: ' + error.message); return; }
   alert('Plano atualizado e registrado na auditoria!');
@@ -646,7 +521,6 @@ function renderClientsTab() {
   const f = finState.clientFilters;
   const all = finState.clients;
   const filtered = getFilteredClients();
-
   box.innerHTML = `
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Admins cadastrados</p><p class="mt-1 text-xl font-extrabold text-white">${all.length}</p></div>
@@ -656,77 +530,15 @@ function renderClientsTab() {
       <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Cancelados</p><p class="mt-1 text-xl font-extrabold text-rose-300">${all.filter((c) => c.status === 'canceled').length}</p></div>
       <div class="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3.5"><p class="text-[11px] text-rose-200">Com alertas</p><p class="mt-1 text-xl font-extrabold text-rose-200">${all.filter((c) => getClientAlertFlags(c, now).length > 0).length}</p></div>
     </div>
-
     <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
-      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-5">
+      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-4">
         <input type="text" value="${esc(f.search)}" oninput="finState.clientFilters.search=this.value; renderClientsTab();" placeholder="Buscar por nome, e-mail ou ID..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
-        <select onchange="finState.clientFilters.plan=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
-          <option value="all" ${f.plan==='all'?'selected':''}>Todos os planos</option>
-          <option value="start" ${f.plan==='start'?'selected':''}>Start</option>
-          <option value="plus" ${f.plan==='plus'?'selected':''}>Plus</option>
-          <option value="black" ${f.plan==='black'?'selected':''}>Black</option>
-        </select>
-        <select onchange="finState.clientFilters.status=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
-          <option value="all" ${f.status==='all'?'selected':''}>Todos os status</option>
-          <option value="active" ${f.status==='active'?'selected':''}>Ativos</option>
-          <option value="trialing" ${f.status==='trialing'?'selected':''}>Teste gratuito</option>
-          <option value="expired_group" ${f.status==='expired_group'?'selected':''}>Vencidos / Suspensos</option>
-          <option value="canceled" ${f.status==='canceled'?'selected':''}>Cancelados</option>
-        </select>
-        <select onchange="finState.clientFilters.sortBy=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
-          <option value="created_desc" ${f.sortBy==='created_desc'?'selected':''}>Cadastro (mais recentes)</option>
-          <option value="created_asc" ${f.sortBy==='created_asc'?'selected':''}>Cadastro (mais antigos)</option>
-          <option value="due_asc" ${f.sortBy==='due_asc'?'selected':''}>Vencimento (mais próximos)</option>
-          <option value="due_desc" ${f.sortBy==='due_desc'?'selected':''}>Vencimento (mais distantes)</option>
-        </select>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div class="flex flex-wrap gap-1.5">
-          ${[
-            { id: 'all', label: 'Todos alertas' }, { id: 'expired', label: 'Vencidos' }, { id: 'expiring', label: 'Vencendo (7d)' },
-            { id: 'pending_pay', label: 'Pag. pendente' }, { id: 'rejected_pay', label: 'Recusado' }, { id: 'activation_issue', label: 'Falha ativação' }
-          ].map((al) => `<button type="button" onclick="finState.clientFilters.alert='${al.id}'; renderClientsTab();" class="rounded-xl px-2.5 py-1 font-bold ${f.alert===al.id?'bg-rose-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${al.label}</button>`).join('')}
-        </div>
-        <span class="text-slate-400">Convidados não são contabilizados como clientes pagantes</span>
+        <select onchange="finState.clientFilters.plan=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="all">Todos os planos</option><option value="start">Start</option><option value="plus">Plus</option><option value="black">Black</option></select>
+        <select onchange="finState.clientFilters.sortBy=this.value; renderClientsTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"><option value="created_desc">Cadastro (mais recentes)</option><option value="due_asc">Vencimento (mais próximos)</option></select>
       </div>
     </div>
-
     <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      ${filtered.length ? `
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-slate-950/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              <tr>
-                <th class="px-4 py-3">Administrador / ID</th>
-                <th class="px-4 py-3">Cadastro</th>
-                <th class="px-4 py-3">Plano / Modalidade</th>
-                <th class="px-4 py-3">Valor</th>
-                <th class="px-4 py-3">Início / Vencimento</th>
-                <th class="px-4 py-3">Status / Alertas</th>
-                <th class="px-4 py-3 text-right">Ficha</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-white/5">
-              ${filtered.map((c) => {
-                const val = getClientContractedValue(c);
-                const cycle = String(c.billing_cycle || '').toLowerCase() === 'yearly' ? 'Anual' : 'Mensal';
-                const flags = getClientAlertFlags(c, now);
-                return `
-                  <tr class="hover:bg-slate-800/50 transition cursor-pointer" onclick="openClientDrawer('${esc(c.workspace_id)}')">
-                    <td class="px-4 py-3"><p class="font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</p><p class="text-[11px] text-slate-400">${esc(c.admin_email || '—')}</p><p class="text-[10px] font-mono text-slate-500">${esc(c.workspace_id)}</p></td>
-                    <td class="px-4 py-3 text-[11px] text-slate-300">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</td>
-                    <td class="px-4 py-3"><span class="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-bold uppercase text-violet-300">${esc(c.plan_id || '—')}</span><p class="mt-1 text-[11px] text-slate-400">${cycle}</p></td>
-                    <td class="px-4 py-3 font-bold text-emerald-300">${val !== null ? brl(val) : '—'}</td>
-                    <td class="px-4 py-3 text-[11px] text-slate-300"><p>Início: ${c.current_period_start ? new Date(c.current_period_start).toLocaleDateString('pt-BR') : '—'}</p><p class="text-slate-400">Venc.: ${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</p></td>
-                    <td class="px-4 py-3"><span class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(c.status)}">${esc(c.status || '—')}</span>${flags.length ? `<div class="mt-1 flex flex-wrap gap-1">${flags.map((fl) => `<span class="rounded-full bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-bold text-rose-200">${esc(fl.label)}</span>`).join('')}</div>` : ''}</td>
-                    <td class="px-4 py-3 text-right"><button type="button" onclick="event.stopPropagation(); openClientDrawer('${esc(c.workspace_id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1.5 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Abrir</button></td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-      ` : '<div class="p-8 text-center text-xs text-slate-400">Nenhum cliente encontrado com os filtros atuais.</div>'}
+      ${filtered.length ? `<table class="w-full text-left text-xs"><thead class="bg-slate-950/80 text-[10px] uppercase text-slate-400"><tr><th class="px-4 py-3">Cliente</th><th class="px-4 py-3">Plano</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Ficha</th></tr></thead><tbody class="divide-y divide-white/5">${filtered.map((c) => `<tr class="hover:bg-slate-800/50 cursor-pointer" onclick="openClientDrawer('${esc(c.workspace_id)}')"><td class="px-4 py-3"><p class="font-bold text-white">${esc(c.admin_name)}</p><p class="text-[11px] text-slate-400">${esc(c.admin_email)}</p></td><td class="px-4 py-3 uppercase text-violet-300">${esc(c.plan_id)}</td><td class="px-4 py-3">${esc(c.status)}</td><td class="px-4 py-3 text-right"><button type="button" class="rounded-xl bg-violet-600/20 px-3 py-1 text-[11px] font-bold text-violet-200">Abrir</button></td></tr>`).join('')}</tbody></table>` : '<div class="p-8 text-center text-xs text-slate-400">Nenhum cliente encontrado.</div>'}
     </div>
   `;
 }
@@ -745,111 +557,8 @@ function renderClientDrawer() {
   const body = document.getElementById('client-drawer-body');
   const c = finState.clients.find((x) => x.workspace_id === finState.selectedClientId);
   if (!drawer || !body || !c) return;
-
-  const wid = c.workspace_id;
-  const guests = finState.clientGuests[wid] || [];
-  const notes = finState.clientNotes[wid] || [];
-  const clientPayments = finState.payments.filter((p) => p.workspace_id === wid);
-  const clientAudit = finState.auditLogs.filter((a) => a.target_id === wid);
-  const limitPeople = getClientPlanLimit(c.plan_id);
-  const contractedVal = getClientContractedValue(c);
-  const cycleVal = String(c.billing_cycle || 'monthly').toLowerCase();
-  const dueDateStr = c.current_period_end ? new Date(c.current_period_end).toISOString().slice(0, 10) : '';
-
   drawer.classList.remove('hidden');
-  body.innerHTML = `
-    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
-      <div><span class="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-violet-300">Ficha do Cliente</span><h2 class="mt-1 text-lg font-extrabold text-white">${esc(c.admin_name || 'Sem nome')}</h2><p class="text-xs text-slate-400">${esc(c.admin_email || '—')} · ID: <span class="font-mono text-slate-300">${esc(wid)}</span></p></div>
-      <button type="button" onclick="closeClientDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
-    </div>
-
-    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
-      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Dados Cadastrais e Assinatura</h3>
-      <div class="grid grid-cols-2 gap-2">
-        <div><span class="text-slate-500">Cadastro:</span> <span class="text-slate-200">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : '—'}</span></div>
-        <div><span class="text-slate-500">Plano:</span> <strong class="uppercase text-violet-300">${esc(c.plan_id || '—')}</strong></div>
-        <div><span class="text-slate-500">Modalidade:</span> <span class="text-slate-200">${cycleVal === 'yearly' ? 'Anual' : 'Mensal'}</span></div>
-        <div><span class="text-slate-500">Valor:</span> <strong class="text-emerald-300">${contractedVal !== null ? brl(contractedVal) : '—'}</strong></div>
-        <div><span class="text-slate-500">Status:</span> <strong class="text-white">${esc(c.status || '—')}</strong></div>
-        <div><span class="text-slate-500">Vencimento:</span> <span class="text-slate-200">${c.current_period_end ? new Date(c.current_period_end).toLocaleDateString('pt-BR') : '—'}</span></div>
-      </div>
-    </div>
-
-    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
-      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Convidados Vinculados (${guests.length}${limitPeople != null ? ' / ' + limitPeople : ' / ilimitado'})</h3>
-      ${guests.length ? guests.map((g) => `<div class="rounded-xl bg-slate-900 px-3 py-2 flex justify-between"><span>${esc(g.email || 'Convidado')}</span><span class="text-slate-400">${esc(g.status || 'ativo')}</span></div>`).join('') : '<p class="text-[11px] text-slate-500">Nenhum convidado vinculado ou consulta restrita por RLS.</p>'}
-    </div>
-
-    <div class="rounded-2xl border border-violet-500/30 bg-slate-950 p-4 space-y-3 text-xs">
-      <h3 class="font-extrabold uppercase tracking-wider text-violet-300">Ações Administrativas do Cliente</h3>
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label class="text-slate-400">Plano<select id="cli-drawer-plan" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="start" ${c.plan_id==='start'?'selected':''}>Start</option><option value="plus" ${c.plan_id==='plus'?'selected':''}>Plus</option><option value="black" ${c.plan_id==='black'?'selected':''}>Black</option></select></label>
-        <label class="text-slate-400">Modalidade<select id="cli-drawer-cycle" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white"><option value="monthly" ${cycleVal==='monthly'?'selected':''}>Mensal</option><option value="yearly" ${cycleVal==='yearly'?'selected':''}>Anual</option></select></label>
-        <label class="text-slate-400">Prorrogar (+dias)<input id="cli-drawer-days" type="number" min="0" placeholder="Ex: 7" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
-        <label class="text-slate-400">Corrigir vencimento<input id="cli-drawer-due-date" type="date" value="${dueDateStr}" class="mt-1 w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" /></label>
-      </div>
-      <input id="cli-drawer-reason" type="text" placeholder="Motivo / justificativa (obrigatório)" class="w-full rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
-      <div class="flex flex-wrap gap-2">
-        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'update')" class="rounded-xl bg-violet-600 px-3 py-2 font-bold text-white hover:bg-violet-500">Salvar Plano / Prorrogar</button>
-        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'suspend')" class="rounded-xl bg-amber-600/20 px-3 py-2 font-bold text-amber-200 ring-1 ring-amber-500/40 hover:bg-amber-600 hover:text-white">Suspender</button>
-        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'reactivate')" class="rounded-xl bg-emerald-600/20 px-3 py-2 font-bold text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-600 hover:text-white">Reativar</button>
-        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'cancel')" class="rounded-xl bg-rose-600/20 px-3 py-2 font-bold text-rose-200 ring-1 ring-rose-500/40 hover:bg-rose-600 hover:text-white">Cancelar</button>
-      </div>
-    </div>
-
-    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2.5 text-xs">
-      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Observações Administrativas</h3>
-      <div class="flex gap-2">
-        <input id="cli-drawer-note-input" type="text" placeholder="Adicionar observação interna..." class="flex-1 rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-white" />
-        <button type="button" onclick="prepareClientAction('${esc(wid)}', 'note')" class="rounded-xl bg-slate-800 px-3.5 py-2 font-bold text-white hover:bg-slate-700">Salvar</button>
-      </div>
-      <div class="space-y-1.5">${notes.length ? notes.map((n) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="text-slate-200">${esc(n.note)}</p><p class="text-[10px] text-slate-500">Por ${esc(n.actor)} · ${n.created_at ? new Date(n.created_at).toLocaleString('pt-BR') : 'agora'}</p></div>`).join('') : '<p class="text-[11px] text-slate-500">Sem observações registradas.</p>'}</div>
-    </div>
-
-    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
-      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Histórico de Pagamentos (${clientPayments.length}) e Auditoria (${clientAudit.length})</h3>
-      ${clientPayments.slice(0, 5).map((p) => `<div class="rounded-xl bg-slate-900 p-2.5 flex justify-between"><span>${brl(p.amount_brl)} · ${esc(p.payment_method || 'pix')}</span><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${statusBadge(p.status)}">${esc(getPaymentStatusLabel(p.status))}</span></div>`).join('')}
-      ${clientAudit.slice(0, 5).map((a) => `<div class="rounded-xl bg-slate-900 p-2.5"><p class="font-bold text-violet-300">${esc(a.action)}</p><p class="text-slate-300">${esc(a.reason || '')}</p><p class="text-[10px] text-slate-500">${new Date(a.created_at).toLocaleString('pt-BR')}</p></div>`).join('')}
-      ${(!clientPayments.length && !clientAudit.length) ? '<p class="text-[11px] text-slate-500">Sem histórico registrado para este cliente.</p>' : ''}
-    </div>
-  `;
-}
-
-function prepareClientAction(workspaceId, actionType) {
-  const c = finState.clients.find((x) => x.workspace_id === workspaceId);
-  if (!c) return;
-  const newPlan = document.getElementById('cli-drawer-plan')?.value || c.plan_id;
-  const newCycle = document.getElementById('cli-drawer-cycle')?.value || (c.billing_cycle || 'monthly');
-  let extendDays = parseInt(document.getElementById('cli-drawer-days')?.value || '0', 10) || 0;
-  const dueDateInput = (document.getElementById('cli-drawer-due-date')?.value || '').trim();
-  const reason = actionType === 'note'
-    ? (document.getElementById('cli-drawer-note-input')?.value || '').trim()
-    : (document.getElementById('cli-drawer-reason')?.value || '').trim();
-  if (!reason) { alert(actionType === 'note' ? 'Digite uma observação antes de salvar.' : 'Informe o motivo/justificativa da alteração.'); return; }
-  if (actionType === 'update' && dueDateInput && extendDays === 0 && c.current_period_end) {
-    const diff = Math.round((new Date(dueDateInput + 'T23:59:59') - new Date(c.current_period_end)) / (1000 * 60 * 60 * 24));
-    if (diff !== 0) extendDays = diff;
-  }
-  let nextStatus = c.status, actionLabel = 'Atualizar assinatura do cliente';
-  if (actionType === 'suspend') { nextStatus = 'suspended'; actionLabel = 'Suspender assinatura do cliente'; }
-  if (actionType === 'reactivate') { nextStatus = 'active'; actionLabel = 'Reativar assinatura do cliente'; }
-  if (actionType === 'cancel') { nextStatus = 'canceled'; actionLabel = 'Cancelar assinatura do cliente'; }
-  if (actionType === 'note') { actionLabel = 'Registrar observação administrativa'; }
-
-  const actorLabel = (document.getElementById('finance-actor-label')?.textContent || 'Administrador').replace('Operador autorizado: ', '');
-  finState.pendingAdminAction = { source: 'client_drawer', workspaceId, actionType, newPlan, nextStatus, cycle: newCycle, extendDays, reason };
-
-  const modal = document.getElementById('admin-confirm-modal');
-  const content = document.getElementById('admin-confirm-content');
-  if (!modal || !content) return;
-  content.innerHTML = `
-    <p><strong>Ação:</strong> ${esc(actionLabel)}</p>
-    <p><strong>Cliente:</strong> ${esc(c.admin_name)} (${esc(workspaceId)})</p>
-    <p><strong>Responsável:</strong> ${esc(actorLabel)}</p>
-    <p><strong>Data/Hora:</strong> ${esc(new Date().toLocaleString('pt-BR'))}</p>
-    <p><strong>Motivo:</strong> ${esc(reason)}</p>
-  `;
-  modal.classList.remove('hidden');
+  body.innerHTML = `<div class="flex justify-between items-start border-b border-white/10 pb-3"><div><h2 class="text-lg font-extrabold text-white">${esc(c.admin_name)}</h2><p class="text-xs text-slate-400">${esc(c.admin_email)} · ${esc(c.workspace_id)}</p></div><button type="button" onclick="closeClientDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300">✕ Fechar</button></div><p class="text-xs text-slate-300">Plano: <strong class="uppercase text-violet-300">${esc(c.plan_id)}</strong> · Status: <strong>${esc(c.status)}</strong></p>`;
 }
 
 function closeConfirmModal() {
@@ -1742,437 +1451,6 @@ renderFinanceTab = function () {
   if (finState.tab === 'payments') { renderPaymentsTab(); return; }
   _renderFinanceTabBase();
 };
-
-// ============================================================================
-// ETAPA 6: HISTÓRICO E AUDITORIA (Completa, Imutável e Integrada)
-// ============================================================================
-finState.auditFilters = Object.assign({
-  search: '',
-  category: 'all',
-  actor: 'all',
-  action: 'all',
-  outcome: 'all',
-  period: 'all',
-  customStart: '',
-  customEnd: '',
-  sortBy: 'date_desc',
-  page: 1,
-  pageSize: 20
-}, finState.auditFilters || {});
-finState.selectedAuditId = null;
-
-const AUDIT_CATEGORY_META = {
-  clients: { label: 'Clientes', cls: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
-  subscriptions: { label: 'Assinaturas', cls: 'bg-indigo-500/15 text-indigo-300 ring-indigo-500/30' },
-  payments: { label: 'Pagamentos', cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' },
-  plans: { label: 'Planos', cls: 'bg-violet-500/15 text-violet-300 ring-violet-500/30' },
-  security: { label: 'Segurança', cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' }
-};
-
-function inferAuditCategory(a) {
-  const raw = String(a.category || '').toLowerCase();
-  if (raw in AUDIT_CATEGORY_META) return raw;
-  const act = String(a.action || '').toLowerCase();
-  const tgt = String(a.target_type || '').toLowerCase();
-  if (act.includes('pay') || act.includes('refund') || act.includes('mp') || tgt.includes('payment')) return 'payments';
-  if (act.includes('plan') || tgt.includes('plan')) return 'plans';
-  if (act.includes('sub') || act.includes('extend') || act.includes('suspend') || act.includes('cancel') || act.includes('reactivate')) return 'subscriptions';
-  if (act.includes('client') || act.includes('note') || tgt.includes('client') || tgt.includes('workspace')) return 'clients';
-  return 'security';
-}
-
-function getAuditOutcome(a) {
-  const o = String(a.outcome || '').toLowerCase();
-  if (o === 'failure' || o === 'error' || o === 'failed') return 'failure';
-  const act = String(a.action || '').toLowerCase();
-  if (act.includes('error') || act.includes('fail') || act.includes('unauthorized') || act.includes('rejected')) return 'failure';
-  return 'success';
-}
-
-function getAuditClientDisplay(a) {
-  const wid = a.workspace_id || (a.target_type === 'workspace' ? a.target_id : null);
-  const c = wid ? finState.clients.find((x) => String(x.workspace_id) === String(wid)) : null;
-  return {
-    name: a.client_name || c?.admin_name || (wid ? 'Cliente ' + wid : '—'),
-    email: a.client_email || c?.admin_email || '',
-    workspace_id: wid || ''
-  };
-}
-
-function sanitizeDisplayJson(obj) {
-  if (!obj) return null;
-  if (typeof obj === 'string') {
-    try { return sanitizeDisplayJson(JSON.parse(obj)); } catch (_) { return obj; }
-  }
-  if (Array.isArray(obj)) return obj.map(sanitizeDisplayJson);
-  if (typeof obj === 'object') {
-    const out = {};
-    for (const [k, v] of Object.entries(obj)) {
-      if (/(password|senha|secret|token|apikey|api_key|authorization|cookie|access_token|refresh_token|private_key)/i.test(k)) {
-        out[k] = '[OCULTADO]';
-      } else {
-        out[k] = sanitizeDisplayJson(v);
-      }
-    }
-    return out;
-  }
-  return obj;
-}
-
-function getAuditPeriodRange() {
-  const f = finState.auditFilters;
-  const now = new Date();
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
-  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-  if (f.period === 'today') return { start: startOfDay(now), end: endOfDay(now), label: 'Hoje' };
-  if (f.period === '7d') { const s = new Date(now); s.setDate(s.getDate() - 6); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 7 dias' }; }
-  if (f.period === '30d') { const s = new Date(now); s.setDate(s.getDate() - 29); return { start: startOfDay(s), end: endOfDay(now), label: 'Últimos 30 dias' }; }
-  if (f.period === 'this_month') return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: endOfDay(now), label: 'Este mês' };
-  if (f.period === 'this_year') return { start: new Date(now.getFullYear(), 0, 1), end: endOfDay(now), label: 'Este ano' };
-  if (f.period === 'custom' && f.customStart && f.customEnd) {
-    return {
-      start: startOfDay(new Date(f.customStart + 'T00:00:00')),
-      end: endOfDay(new Date(f.customEnd + 'T23:59:59')),
-      label: `${f.customStart.split('-').reverse().join('/')} a ${f.customEnd.split('-').reverse().join('/')}`
-    };
-  }
-  return { start: null, end: null, label: 'Todo o período' };
-}
-
-function getFilteredAuditLogs() {
-  const f = finState.auditFilters;
-  const q = (f.search || '').trim().toLowerCase();
-  const range = getAuditPeriodRange();
-
-  const filtered = (finState.auditLogs || []).filter((a) => {
-    const cat = inferAuditCategory(a);
-    const out = getAuditOutcome(a);
-    const actor = String(a.actor_email || a.actor_id || 'Sistema');
-    const cli = getAuditClientDisplay(a);
-
-    if (q) {
-      const hay = [
-        a.id, a.action, a.description, a.reason, a.target_id,
-        actor, cli.name, cli.email, cli.workspace_id
-      ].map((v) => String(v || '').toLowerCase()).join(' ');
-      if (!hay.includes(q)) return false;
-    }
-    if (f.category !== 'all' && cat !== f.category) return false;
-    if (f.actor !== 'all' && actor !== f.actor) return false;
-    if (f.action !== 'all' && String(a.action || '') !== f.action) return false;
-    if (f.outcome !== 'all' && out !== f.outcome) return false;
-    if (!inRange(new Date(a.created_at), range)) return false;
-    return true;
-  });
-
-  filtered.sort((a, b) => {
-    if (f.sortBy === 'date_asc') return new Date(a.created_at || 0) - new Date(b.created_at || 0);
-    return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-  });
-  return filtered;
-}
-
-function computeAuditIndicators() {
-  const all = finState.auditLogs || [];
-  const now = new Date();
-  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-
-  let todayCount = 0, monthCount = 0, adminChanges = 0;
-  let unauthorizedCount = 0, errorsCount = 0, paymentsCount = 0, subsCount = 0;
-
-  for (const a of all) {
-    const dt = new Date(a.created_at);
-    const cat = inferAuditCategory(a);
-    const out = getAuditOutcome(a);
-    const act = String(a.action || '').toLowerCase();
-
-    if (dt >= startToday) todayCount++;
-    if (dt >= startMonth) monthCount++;
-    if (['plans', 'subscriptions', 'clients'].includes(cat) || act.includes('update') || act.includes('note')) adminChanges++;
-    if (act.includes('unauthorized') || act.includes('denied') || act.includes('auth_failure')) unauthorizedCount++;
-    if (out === 'failure' || act.includes('error')) errorsCount++;
-    if (cat === 'payments') paymentsCount++;
-    if (cat === 'subscriptions') subsCount++;
-  }
-
-  return {
-    total: all.length,
-    todayCount,
-    monthCount,
-    adminChanges,
-    unauthorizedCount,
-    errorsCount,
-    paymentsCount,
-    subsCount
-  };
-}
-
-function clearAuditFilters() {
-  finState.auditFilters = {
-    search: '', category: 'all', actor: 'all', action: 'all', outcome: 'all',
-    period: 'all', customStart: '', customEnd: '', sortBy: 'date_desc', page: 1, pageSize: 20
-  };
-  renderAuditTab();
-}
-
-function exportAuditCSV() {
-  const list = getFilteredAuditLogs();
-  if (!list.length) { alert('Não há registros de auditoria para exportar com os filtros atuais.'); return; }
-  const headers = [
-    'ID Evento', 'Data/Hora', 'Categoria', 'Tipo de Ação', 'Resultado',
-    'Usuário Responsável', 'Cliente', 'E-mail Cliente', 'Workspace ID',
-    'Descrição', 'Motivo', 'Dados Anteriores', 'Novos Valores'
-  ];
-  const rows = list.map((a) => {
-    const cat = inferAuditCategory(a);
-    const out = getAuditOutcome(a) === 'success' ? 'Sucesso' : 'Falha';
-    const cli = getAuditClientDisplay(a);
-    const oldVal = a.old_values ? JSON.stringify(sanitizeDisplayJson(a.old_values)) : '';
-    const newVal = a.new_values ? JSON.stringify(sanitizeDisplayJson(a.new_values)) : '';
-    return [
-      a.id,
-      a.created_at ? new Date(a.created_at).toLocaleString('pt-BR') : '',
-      AUDIT_CATEGORY_META[cat]?.label || cat,
-      a.action || '',
-      out,
-      a.actor_email || a.actor_id || 'Sistema',
-      cli.name,
-      cli.email,
-      cli.workspace_id,
-      a.description || a.action || '',
-      a.reason || '',
-      oldVal,
-      newVal
-    ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';');
-  });
-  const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `auditoria-saas-${new Date().toISOString().slice(0, 10)}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-function openAuditDrawer(auditId) {
-  finState.selectedAuditId = auditId;
-  renderAuditDrawer();
-}
-
-function closeAuditDrawer() {
-  finState.selectedAuditId = null;
-  document.getElementById('audit-detail-drawer')?.classList.add('hidden');
-}
-
-function renderAuditDrawer() {
-  const drawer = document.getElementById('audit-detail-drawer');
-  const body = document.getElementById('audit-drawer-body');
-  const a = (finState.auditLogs || []).find((x) => String(x.id) === String(finState.selectedAuditId));
-  if (!drawer || !body || !a) return;
-
-  const cat = inferAuditCategory(a);
-  const catMeta = AUDIT_CATEGORY_META[cat] || AUDIT_CATEGORY_META.security;
-  const out = getAuditOutcome(a);
-  const cli = getAuditClientDisplay(a);
-  const safeOld = sanitizeDisplayJson(a.old_values);
-  const safeNew = sanitizeDisplayJson(a.new_values);
-  const safeMeta = sanitizeDisplayJson(a.metadata || a.details);
-
-  drawer.classList.remove('hidden');
-  body.innerHTML = `
-    <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
-      <div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${catMeta.cls}">${esc(catMeta.label)}</span>
-          <span class="rounded-full px-2.5 py-0.5 text-[10px] font-bold ring-1 ${out === 'success' ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' : 'bg-rose-500/15 text-rose-300 ring-rose-500/30'}">${out === 'success' ? 'Sucesso' : 'Falha'}</span>
-        </div>
-        <h2 class="mt-2 text-lg font-extrabold text-white">${esc(a.action || 'Evento')}</h2>
-        <p class="text-xs font-mono text-slate-400">ID: ${esc(a.id)}</p>
-      </div>
-      <button type="button" onclick="closeAuditDrawer()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-700">✕ Fechar</button>
-    </div>
-
-    <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
-      <h3 class="font-extrabold uppercase tracking-wider text-slate-300">Resumo da Operação</h3>
-      <p class="text-slate-200">${esc(a.description || a.action || 'Sem descrição adicional.')}</p>
-      <div class="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
-        <div><span class="text-slate-500">Data e horário:</span> <strong class="text-white">${a.created_at ? new Date(a.created_at).toLocaleString('pt-BR') : '—'}</strong></div>
-        <div><span class="text-slate-500">Responsável:</span> <strong class="text-violet-300">${esc(a.actor_email || a.actor_id || 'Sistema')}</strong></div>
-        <div><span class="text-slate-500">Cliente relacionado:</span> <span class="text-slate-200">${esc(cli.name)} ${cli.email ? `(${esc(cli.email)})` : ''}</span></div>
-        <div><span class="text-slate-500">Alvo / Tipo:</span> <span class="font-mono text-slate-300">${esc(a.target_type || '—')} · ${esc(a.target_id || '—')}</span></div>
-      </div>
-      ${a.reason ? `<div class="mt-2 rounded-xl border border-amber-500/25 bg-amber-500/10 p-2.5"><span class="text-amber-300 font-bold">Motivo informado:</span> <span class="text-slate-100">${esc(a.reason)}</span></div>` : ''}
-    </div>
-
-    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
-        <h3 class="font-extrabold uppercase tracking-wider text-slate-400">Dados Anteriores</h3>
-        ${safeOld ? `<pre class="max-h-60 overflow-auto rounded-xl bg-slate-900 p-3 text-[11px] text-rose-200 font-mono">${esc(JSON.stringify(safeOld, null, 2))}</pre>` : '<p class="text-[11px] text-slate-500">Nenhum dado anterior registrado.</p>'}
-      </div>
-      <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
-        <h3 class="font-extrabold uppercase tracking-wider text-emerald-400">Novos Valores</h3>
-        ${safeNew ? `<pre class="max-h-60 overflow-auto rounded-xl bg-slate-900 p-3 text-[11px] text-emerald-200 font-mono">${esc(JSON.stringify(safeNew, null, 2))}</pre>` : '<p class="text-[11px] text-slate-500">Nenhum novo valor registrado.</p>'}
-      </div>
-    </div>
-
-    ${safeMeta && Object.keys(safeMeta).length ? `
-      <div class="rounded-2xl border border-white/10 bg-slate-950 p-4 space-y-2 text-xs">
-        <h3 class="font-extrabold uppercase tracking-wider text-slate-400">Informações Técnicas (sem segredos)</h3>
-        <pre class="max-h-48 overflow-auto rounded-xl bg-slate-900 p-3 text-[11px] text-slate-300 font-mono">${esc(JSON.stringify(safeMeta, null, 2))}</pre>
-      </div>
-    ` : ''}
-
-    <div class="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-[11px] text-emerald-200">
-      Registro protegido contra alteração e exclusão no banco de dados (RLS + trigger de imutabilidade).
-    </div>
-  `;
-}
-
-function renderAuditTab() {
-  const box = document.getElementById('finance-content');
-  if (!box) return;
-
-  const f = finState.auditFilters;
-  const ind = computeAuditIndicators();
-  const filtered = getFilteredAuditLogs();
-  const totalPages = Math.max(1, Math.ceil(filtered.length / f.pageSize));
-  if (f.page > totalPages) f.page = totalPages;
-  const startIdx = (f.page - 1) * f.pageSize;
-  const pageItems = filtered.slice(startIdx, startIdx + f.pageSize);
-
-  const uniqueActors = [...new Set((finState.auditLogs || []).map((a) => String(a.actor_email || a.actor_id || 'Sistema')))].sort();
-  const uniqueActions = [...new Set((finState.auditLogs || []).map((a) => String(a.action || '')).filter(Boolean))].sort();
-
-  box.innerHTML = `
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div class="rounded-2xl border border-white/10 bg-slate-900 p-3.5"><p class="text-[11px] text-slate-400">Total de registros</p><p class="mt-1 text-xl font-extrabold text-white">${ind.total}</p></div>
-      <div class="rounded-2xl border border-sky-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-sky-300">Ações hoje</p><p class="mt-1 text-xl font-extrabold text-sky-200">${ind.todayCount}</p></div>
-      <div class="rounded-2xl border border-violet-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-violet-300">Ações no mês</p><p class="mt-1 text-xl font-extrabold text-violet-200">${ind.monthCount}</p></div>
-      <div class="rounded-2xl border border-indigo-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-300">Alterações admin.</p><p class="mt-1 text-xl font-extrabold text-indigo-200">${ind.adminChanges}</p></div>
-      <div class="rounded-2xl border border-amber-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-amber-300">Acessos não autoriz.</p><p class="mt-1 text-xl font-extrabold text-amber-200">${ind.unauthorizedCount}</p></div>
-      <div class="rounded-2xl border border-rose-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-rose-300">Erros no sistema</p><p class="mt-1 text-xl font-extrabold text-rose-200">${ind.errorsCount}</p></div>
-      <div class="rounded-2xl border border-emerald-500/30 bg-slate-900 p-3.5"><p class="text-[11px] text-emerald-300">Eventos pagamentos</p><p class="mt-1 text-xl font-extrabold text-emerald-200">${ind.paymentsCount}</p></div>
-      <div class="rounded-2xl border border-indigo-400/30 bg-slate-900 p-3.5"><p class="text-[11px] text-indigo-200">Eventos assinaturas</p><p class="mt-1 text-xl font-extrabold text-white">${ind.subsCount}</p></div>
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-900 p-3">
-      <div>
-        <h2 class="text-sm font-extrabold text-white">Histórico e Auditoria (Etapa 6)</h2>
-        <p class="text-[11px] text-slate-400">Registros imutáveis gravados no backend · Somente Administrador da Plataforma pode consultar.</p>
-      </div>
-      <button type="button" onclick="exportAuditCSV()" class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-600 hover:text-white">⬇ Exportar CSV (${filtered.length})</button>
-    </div>
-
-    <div class="rounded-3xl border border-white/10 bg-slate-900 p-4 space-y-3">
-      <div class="grid grid-cols-1 gap-2.5 md:grid-cols-6">
-        <input type="text" value="${esc(f.search)}" oninput="finState.auditFilters.search=this.value; finState.auditFilters.page=1; renderAuditTab();" placeholder="Buscar por nome, e-mail, ID do evento ou motivo..." class="md:col-span-2 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2 text-xs text-white" />
-        <select onchange="finState.auditFilters.category=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
-          <option value="all" ${f.category==='all'?'selected':''}>Todas categorias</option>
-          <option value="clients" ${f.category==='clients'?'selected':''}>Clientes</option>
-          <option value="subscriptions" ${f.category==='subscriptions'?'selected':''}>Assinaturas</option>
-          <option value="payments" ${f.category==='payments'?'selected':''}>Pagamentos</option>
-          <option value="plans" ${f.category==='plans'?'selected':''}>Planos</option>
-          <option value="security" ${f.category==='security'?'selected':''}>Segurança</option>
-        </select>
-        <select onchange="finState.auditFilters.actor=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
-          <option value="all" ${f.actor==='all'?'selected':''}>Todos usuários</option>
-          ${uniqueActors.map((ac) => `<option value="${esc(ac)}" ${f.actor===ac?'selected':''}>${esc(ac)}</option>`).join('')}
-        </select>
-        <select onchange="finState.auditFilters.action=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
-          <option value="all" ${f.action==='all'?'selected':''}>Todas ações</option>
-          ${uniqueActions.map((ac) => `<option value="${esc(ac)}" ${f.action===ac?'selected':''}>${esc(ac)}</option>`).join('')}
-        </select>
-        <select onchange="finState.auditFilters.outcome=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white">
-          <option value="all" ${f.outcome==='all'?'selected':''}>Todos resultados</option>
-          <option value="success" ${f.outcome==='success'?'selected':''}>Sucesso</option>
-          <option value="failure" ${f.outcome==='failure'?'selected':''}>Falha</option>
-        </select>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-          ${[
-            { id: 'all', label: 'Tudo' }, { id: 'today', label: 'Hoje' }, { id: '7d', label: '7 dias' },
-            { id: '30d', label: '30 dias' }, { id: 'this_month', label: 'Este mês' }, { id: 'this_year', label: 'Este ano' },
-            { id: 'custom', label: 'Personalizado' }
-          ].map((pr) => `<button type="button" onclick="finState.auditFilters.period='${pr.id}'; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl px-3 py-1.5 text-[11px] font-bold ${f.period===pr.id?'bg-violet-600 text-white':'bg-slate-950 text-slate-300 hover:bg-slate-800'}">${pr.label}</button>`).join('')}
-          ${f.period === 'custom' ? `
-            <input type="date" value="${esc(f.customStart)}" onchange="finState.auditFilters.customStart=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
-            <input type="date" value="${esc(f.customEnd)}" onchange="finState.auditFilters.customEnd=this.value; finState.auditFilters.page=1; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1 text-[11px] text-white" />
-          ` : ''}
-        </div>
-        <div class="flex items-center gap-2">
-          <select onchange="finState.auditFilters.sortBy=this.value; renderAuditTab();" class="rounded-xl border border-white/15 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white">
-            <option value="date_desc" ${f.sortBy==='date_desc'?'selected':''}>Mais recentes</option>
-            <option value="date_asc" ${f.sortBy==='date_asc'?'selected':''}>Mais antigos</option>
-          </select>
-          <button type="button" onclick="clearAuditFilters()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700">Limpar filtros</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="rounded-3xl border border-white/10 bg-slate-900 overflow-hidden">
-      <div class="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
-        <span class="font-bold text-white">Registros de Auditoria (${filtered.length})</span>
-        <span class="text-[11px] text-slate-400">Página ${f.page} de ${totalPages}</span>
-      </div>
-      ${pageItems.length ? `
-        <div class="divide-y divide-white/5">
-          ${pageItems.map((a) => {
-            const cat = inferAuditCategory(a);
-            const catMeta = AUDIT_CATEGORY_META[cat] || AUDIT_CATEGORY_META.security;
-            const out = getAuditOutcome(a);
-            const cli = getAuditClientDisplay(a);
-            return `
-              <div class="p-4 hover:bg-slate-800/40 transition cursor-pointer flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" onclick="openAuditDrawer('${esc(a.id)}')">
-                <div class="space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${catMeta.cls}">${esc(catMeta.label)}</span>
-                    <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${out === 'success' ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' : 'bg-rose-500/15 text-rose-300 ring-rose-500/30'}">${out === 'success' ? 'Sucesso' : 'Falha'}</span>
-                    <strong class="text-xs text-white">${esc(a.action || 'evento')}</strong>
-                  </div>
-                  <p class="text-xs text-slate-300">${esc(a.description || a.reason || 'Operação registrada.')}</p>
-                  <p class="text-[11px] text-slate-400">
-                    Por <strong class="text-slate-200">${esc(a.actor_email || a.actor_id || 'Sistema')}</strong>
-                    ${cli.name !== '—' ? ` · Cliente: <span class="text-violet-300">${esc(cli.name)}</span>` : ''}
-                    · ID: <span class="font-mono text-slate-500">${esc(String(a.id || '').slice(0, 12))}</span>
-                  </p>
-                </div>
-                <div class="flex sm:flex-col items-end justify-between gap-1 text-right shrink-0">
-                  <span class="text-[11px] text-slate-400">${a.created_at ? new Date(a.created_at).toLocaleString('pt-BR') : '—'}</span>
-                  <button type="button" onclick="event.stopPropagation(); openAuditDrawer('${esc(a.id)}');" class="rounded-xl bg-violet-600/20 px-3 py-1 text-[11px] font-bold text-violet-200 ring-1 ring-violet-500/40 hover:bg-violet-600 hover:text-white">Detalhes</button>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-        ${totalPages > 1 ? `
-          <div class="flex items-center justify-between border-t border-white/10 px-4 py-3 text-xs">
-            <button type="button" ${f.page <= 1 ? 'disabled' : ''} onclick="finState.auditFilters.page--; renderAuditTab();" class="rounded-xl bg-slate-800 px-3 py-1.5 font-bold text-slate-200 disabled:opacity-40 hover:bg-slate-700">← Anterior</button>
-            <span class="text-slate-400">Exibindo ${startIdx + 1}–${Math.min(startIdx + f.pageSize, filtered.length)} de ${filtered.length}</span>
-            <button type="button" ${f.page >= totalPages ? 'disabled' : ''} onclick="finState.auditFilters.page++; renderAuditTab();" class="rounded-xl bg-slate-800 px-3 py-1.5 font-bold text-slate-200 disabled:opacity-40 hover:bg-slate-700">Próxima →</button>
-          </div>
-        ` : ''}
-      ` : `
-        <div class="p-10 text-center space-y-2">
-          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-xl">🛡️</div>
-          <p class="text-sm font-extrabold text-white">Ainda não existem registros de auditoria</p>
-          <p class="mx-auto max-w-md text-xs text-slate-400">Nenhum evento foi encontrado para os filtros selecionados. Assim que ações administrativas, alterações de planos, assinaturas, pagamentos ou eventos de segurança ocorrerem no backend, eles aparecerão aqui automaticamente.</p>
-        </div>
-      `}
-    </div>
-  `;
-}
-
-const _renderFinanceTabBeforeAudit = renderFinanceTab;
-renderFinanceTab = function () {
-  if (finState.tab === 'audit') { renderAuditTab(); return; }
-  _renderFinanceTabBeforeAudit();
-};
-
   </script>
 </body>
 </html>
